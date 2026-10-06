@@ -1,1 +1,114 @@
-/* You can add global styles to this file, and also import other style files */
+/**
+ * ============================================================================
+ * Estilos Globales y Sistema de Diseño (styles.css) - Lumina Cine
+ * ============================================================================
+ *
+ * Propósito:
+ * Definir los tokens de diseño (Design Tokens), variables CSS raíz, tipografía
+ * y reset visual para la plataforma Lumina Cine.
+ *
+ * Paleta Cromática Cinematográfica (SRS Sección 9.2):
+ * - Fondo oscuro inmersivo (Dark Cinema Theme) para experiencia de sala.
+ * - Colores de acento: Dorado/Ámbar cinematográfico y Rojo Premier.
+ * - Señalización de butacas (RN-02, RN-03, RN-04):
+ *   - Estándar: Gris neutro con interacción azulada.
+ *   - Accesible (Filas J y K): Azul accesible con contraste WCAG AAA.
+ *   - VIP (Filas R, S y T): Dorado brillante con brillo sutil.
+ *   - Ocupado / No disponible: Gris apagado con cursor deshabilitado.
+ */
+
+:root {
+  /* Paleta Base Cinematográfica */
+  --bg-cinema-dark: #0f111a;
+  --bg-cinema-surface: #1a1d2c;
+  --bg-cinema-card: #222638;
+  --bg-cinema-elevated: #2c324b;
+
+  /* Colores de Acento y Marca */
+  --color-primary: #e50914;       /* Rojo Premier */
+  --color-primary-hover: #b80710;
+  --color-gold: #f5c518;          /* Dorado Estreno / VIP */
+  --color-gold-hover: #e2b616;
+  --color-cyan-glow: #00d2d3;
+
+  /* Tipografía y Textos */
+  --font-family-base: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --text-primary: #ffffff;
+  --text-secondary: #a0a6c2;
+  --text-muted: #6b7280;
+
+  /* Estados y Alertas */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-accessible: #0ea5e9;    /* Azul Accesible RN-03 */
+
+  /* Bordes, Sombras y Transiciones */
+  --border-subtle: 1px solid rgba(255, 255, 255, 0.08);
+  --border-focus: 1px solid var(--color-gold);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --shadow-cinema: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --transition-fast: 0.2s ease;
+}
+
+/* Reset y Base */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  background-color: var(--bg-cinema-dark);
+  color: var(--text-primary);
+  font-family: var(--font-family-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Clases Utilitarias de Señalización de Butacas (appHighlightButaca) */
+.seat-estandar {
+  background-color: #374151;
+  border: 1px solid #4b5563;
+  color: #f3f4f6;
+}
+
+.seat-accesible {
+  background-color: rgba(14, 165, 233, 0.2);
+  border: 2px solid var(--color-accessible);
+  color: #e0f2fe;
+}
+
+.seat-vip {
+  background-color: rgba(245, 197, 24, 0.2);
+  border: 2px solid var(--color-gold);
+  color: #fef08a;
+}
+
+.seat-libre {
+  cursor: pointer;
+}
+
+.seat-ocupada {
+  background-color: #1f2937 !important;
+  border-color: #111827 !important;
+  color: #4b5563 !important;
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.seat-bloqueada {
+  background-color: #78350f !important;
+  border-color: #b45309 !important;
+  cursor: wait;
+}
+
+/* Alerta Etaria (appRestrictEdad) */
+.alerta-etaria {
+  outline: 2px dashed var(--color-danger);
+  position: relative;
+}
