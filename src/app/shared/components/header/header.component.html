@@ -1,0 +1,89 @@
+<header class="main-header">
+  <div class="header-container">
+    
+    <!-- Logotipo e Identidad de Marca Lumina Cine -->
+    <a routerLink="/" class="brand-logo">
+      <div class="logo-icon-sparkle">✦</div>
+      <div class="logo-text-group">
+        <span class="brand-name">LÚMINA <span class="brand-subname">CINE</span></span>
+        <span class="brand-tagline">PROYECCIONES DE ALTA FIDELIDAD</span>
+      </div>
+    </a>
+
+    <!-- Menú de Navegación Reactivo por Rol -->
+    <nav class="main-nav">
+      <a routerLink="/cartelera" routerLinkActive="active-link" class="nav-btn">
+        Cartelera
+      </a>
+      <a routerLink="/candy-bar" routerLinkActive="active-link" class="nav-btn">
+        <span class="btn-icon">🍿</span> Candy Bar
+      </a>
+
+      <!-- Accesos adicionales según el rol autenticado -->
+      <ng-container [ngSwitch]="authService.rol()">
+        
+        <!-- Rol Cliente -->
+        <a *ngSwitchCase="'cliente'" routerLink="/perfil" routerLinkActive="active-link" class="nav-btn">
+          👤 Mi Billetera
+        </a>
+
+        <!-- Rol Empleado -->
+        <ng-container *ngSwitchCase="'empleado'">
+          <a routerLink="/empleado" routerLinkActive="active-link" class="nav-btn highlight-op">
+            🎟️ Escáner Operaciones
+          </a>
+          <a routerLink="/perfil" routerLinkActive="active-link" class="nav-btn">
+            👤 Mi Perfil
+          </a>
+        </ng-container>
+
+        <!-- Rol Admin -->
+        <ng-container *ngSwitchCase="'admin'">
+          <a routerLink="/admin" routerLinkActive="active-link" class="nav-btn highlight-admin">
+            ⚙️ Panel Admin
+          </a>
+          <a routerLink="/empleado" routerLinkActive="active-link" class="nav-btn highlight-op">
+            🎟️ Escáner
+          </a>
+          <a routerLink="/perfil" routerLinkActive="active-link" class="nav-btn">
+            👤 Perfil
+          </a>
+        </ng-container>
+
+      </ng-container>
+    </nav>
+
+    <!-- Sección de Usuario Autenticado / Botones de Login -->
+    <div class="user-action-area">
+      <!-- Si es Invitado (deslogueado) -->
+      <div class="auth-actions" *ngIf="!authService.estaAutenticado()">
+        <a routerLink="/auth/login" class="btn-auth-outline">Iniciar Sesión</a>
+        <a routerLink="/auth/register" class="btn-auth-primary">Registrarse</a>
+      </div>
+
+      <!-- Si está autenticado (Cliente, Empleado o Admin) -->
+      <div class="logged-user-bar" *ngIf="authService.estaAutenticado()">
+        <a routerLink="/perfil" class="user-profile-link">
+          <div class="user-avatar-mini">
+            {{ authService.usuario()?.nombre?.charAt(0) }}
+          </div>
+          <div class="user-meta-mini">
+            <span class="user-mini-name">{{ authService.usuario()?.nombre }}</span>
+            <span class="user-mini-points" *ngIf="authService.rol() === 'cliente'">
+              ✦ {{ authService.usuario()?.puntosFidelidad }} pts
+            </span>
+          </div>
+        </a>
+        <button class="btn-header-logout" (click)="onCerrarSesion()" title="Cerrar Sesión">
+          <svg xmlns="http://www.w3.org/2000/svg" class="logout-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Salir</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+</header>

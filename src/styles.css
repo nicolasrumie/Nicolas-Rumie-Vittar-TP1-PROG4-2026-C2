@@ -4,17 +4,8 @@
  * ============================================================================
  *
  * Propósito:
- * Definir los tokens de diseño (Design Tokens), variables CSS raíz, tipografía
- * y reset visual para la plataforma Lumina Cine.
- *
- * Paleta Cromática Cinematográfica (SRS Sección 9.2):
- * - Fondo oscuro inmersivo (Dark Cinema Theme) para experiencia de sala.
- * - Colores de acento: Dorado/Ámbar cinematográfico y Rojo Premier.
- * - Señalización de butacas (RN-02, RN-03, RN-04):
- *   - Estándar: Gris neutro con interacción azulada.
- *   - Accesible (Filas J y K): Azul accesible con contraste WCAG AAA.
- *   - VIP (Filas R, S y T): Dorado brillante con brillo sutil.
- *   - Ocupado / No disponible: Gris apagado con cursor deshabilitado.
+ * Definir los tokens de diseño (Design Tokens), variables CSS raíz, tipografía,
+ * componentes de Layout reutilizables (Header público y Footer) y reset visual.
  */
 
 :root {
@@ -54,7 +45,7 @@
   --transition-fast: 0.2s ease;
 }
 
-/* Reset y Base */
+/* Reset y Base Global */
 * {
   box-sizing: border-box;
   margin: 0;
@@ -70,45 +61,208 @@ html, body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Clases Utilitarias de Señalización de Butacas (appHighlightButaca) */
-.seat-estandar {
-  background-color: #374151;
-  border: 1px solid #4b5563;
-  color: #f3f4f6;
+/* =========================================================================== */
+/* COMPONENTES GLOBALES DE ENCABEZADO Y PIE DE PÁGINA (HEADER Y FOOTER)        */
+/* =========================================================================== */
+
+.main-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background-color: rgba(15, 17, 26, 0.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.8rem 2rem;
 }
 
-.seat-accesible {
-  background-color: rgba(14, 165, 233, 0.2);
-  border: 2px solid var(--color-accessible);
-  color: #e0f2fe;
+.header-container {
+  max-width: 1320px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.seat-vip {
-  background-color: rgba(245, 197, 24, 0.2);
-  border: 2px solid var(--color-gold);
-  color: #fef08a;
+/* Logotipo LÚMINA CINE */
+.brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: var(--text-primary);
 }
 
-.seat-libre {
-  cursor: pointer;
+.logo-icon-sparkle {
+  width: 32px;
+  height: 32px;
+  background: radial-gradient(circle, rgba(245, 197, 24, 0.25) 0%, rgba(229, 9, 20, 0.1) 100%);
+  border: 1px solid rgba(245, 197, 24, 0.3);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-gold);
+  font-size: 1rem;
 }
 
-.seat-ocupada {
-  background-color: #1f2937 !important;
-  border-color: #111827 !important;
-  color: #4b5563 !important;
-  cursor: not-allowed;
-  opacity: 0.45;
+.logo-text-group {
+  display: flex;
+  flex-direction: column;
 }
 
-.seat-bloqueada {
-  background-color: #78350f !important;
-  border-color: #b45309 !important;
-  cursor: wait;
+.brand-name {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 1.5px;
 }
 
-/* Alerta Etaria (appRestrictEdad) */
-.alerta-etaria {
-  outline: 2px dashed var(--color-danger);
-  position: relative;
+.brand-subname {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.brand-tagline {
+  font-size: 0.62rem;
+  color: var(--text-secondary);
+  letter-spacing: 1px;
+}
+
+/* Navegación por Módulos PÚBLICOS */
+.main-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: rgba(255, 255, 255, 0.04);
+  padding: 0.3rem 0.4rem;
+  border-radius: var(--radius-full);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.nav-btn {
+  padding: 0.45rem 1.1rem;
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: all var(--transition-fast);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.nav-btn:hover {
+  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.nav-btn.active {
+  background-color: var(--bg-cinema-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* Acciones del Usuario (VISTA DESLOGUEADA POR DEFECTO) */
+.auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.btn-auth-outline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: all var(--transition-fast);
+}
+
+.btn-auth-outline:hover {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+  background-color: rgba(245, 197, 24, 0.05);
+}
+
+.icon-svg {
+  width: 16px;
+  height: 16px;
+}
+
+.btn-auth-primary {
+  padding: 0.5rem 1.2rem;
+  background-color: var(--color-primary);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: all var(--transition-fast);
+  box-shadow: 0 4px 12px rgba(229, 9, 20, 0.3);
+}
+
+.btn-auth-primary:hover {
+  background-color: var(--color-primary-hover);
+  transform: translateY(-1px);
+}
+
+/* Pie de Página Institucional (Footer) */
+.main-footer {
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background-color: #0a0b12;
+  padding: 1.5rem 2rem;
+}
+
+.footer-container {
+  max-width: 1320px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.footer-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 1px;
+}
+
+.sparkle {
+  color: var(--color-gold);
+}
+
+.footer-desc {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.footer-academic-info {
+  text-align: right;
+  line-height: 1.4;
+}
+
+.academic-names {
+  color: var(--text-primary);
+}
+
+.academic-tech {
+  font-size: 0.68rem;
+  color: var(--text-muted);
 }

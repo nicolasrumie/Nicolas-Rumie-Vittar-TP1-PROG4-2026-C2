@@ -4,17 +4,8 @@
  * ============================================================================
  *
  * Propósito:
- * Definir el árbol de navegación de la aplicación con soporte para:
- * 1. Carga Perezosa (Lazy Loading): Segmentación en bundles diferidos para
- *    las áreas de `/admin` y `/empleado`, optimizando el rendimiento y tiempo
- *    de carga inicial (RNF-01).
- * 2. Protección Perimetral mediante Guards:
- *    - `authGuard`: Valida que el usuario tenga sesión activa (token JWT).
- *    - `roleGuard`: Restringe el acceso por rol jerárquico ('admin', 'empleado', 'cliente').
- *
- * ¿Cómo funciona?
- * Las rutas cargan componentes standalone o archivos de subrutas usando `loadChildren`
- * o `loadComponent` con funciones dinámicas `() => import(...)`.
+ * Definir la navegación de la aplicación soportando Carga Diferida (Lazy Loading) y
+ * protección por Guards según los 4 roles de usuario (`invitado`, `cliente`, `empleado`, `admin`).
  */
 
 import { Routes } from '@angular/router';
@@ -28,29 +19,73 @@ export const routes: Routes = [
     pathMatch: 'full',
     redirectTo: 'cartelera',
   },
-  // Módulo de Cartelera y Catálogo público (Carga diferida preparada)
+  // Catálogo público de Cartelera (Acceso libre a Invitado y Usuarios Registrados)
   {
     path: 'cartelera',
-    children: [],
+    loadComponent: () =>
+      import('./features/cartelera/cartelera.component').then(
+        (m) => m.CarteleraComponent
+      ),
   },
-  // Módulo Administrativo: Backoffice ABM y Analítica (Protegido por rol 'admin')
+  // Confitería y Combos Candy Bar (Acceso libre a Invitado y Usuarios Registrados RF-08)
   {
-    path: 'admin',
-    canActivate: [authGuard, roleGuard(['admin'])],
-    children: [],
+    path: 'candy-bar',
+    loadComponent: () =>
+      import('./features/candy-bar/candy-bar.component').then(
+        (m) => m.CandyBarComponent
+      ),
   },
-  // Módulo de Operaciones: Escaneo QR de salas y confitería (Protegido por rol 'empleado')
+  // Perfil del Cliente, Billetera Virtual y Puntos (Protegido por authGuard)
+  {
+    path: 'perfil',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/auth/perfil/perfil.component').then(
+        (m) => m.PerfilComponent
+      ),
+  },
+  // Módulo Operativo de Empleado (Escáner QR y control de salas, accesible por 'empleado' y 'admin')
   {
     path: 'empleado',
-    canActivate: [authGuard, roleGuard(['empleado', 'admin'])],
-    children: [],
+    canActivate: [roleGuard(['empleado', 'admin'])],
+    loadComponent: () =>
+      import('./features/empleado/empleado.component').then(
+        (m) => m.EmpleadoComponent
+      ),
   },
-  // Rutas de Autenticación y Perfil
+  // Módulo de Administración Integral (Acceso restringido únicamente al rol 'admin')
   {
-    path: 'auth',
-    children: [],
+    path: 'admin',
+    canActivate: [roleGuard(['admin'])],
+    loadComponent: () =>
+      import('./features/admin/admin.component').then(
+        (m) => m.AdminComponent
+      ),
   },
-  // Comodín para páginas no encontradas (404)
+  // Rutas de Autenticación Pública
+  {
+    path: 'auth/login',
+    loadComponent: () =>
+      import('./features/auth/login/login.component').then(
+        (m) => m.LoginComponent
+      ),
+  },
+  {
+    path: 'auth/register',
+    loadComponent: () =>
+      import('./features/auth/register/register.component').then(
+        (m) => m.RegisterComponent
+      ),
+  },
+  // Pantalla de Acceso Restringido / Sin Autorización
+  {
+    path: 'unauthorized',
+    loadComponent: () =>
+      import('./features/auth/unauthorized/unauthorized.component').then(
+        (m) => m.UnauthorizedComponent
+      ),
+  },
+  // Comodín para rutas no encontradas
   {
     path: '**',
     redirectTo: 'cartelera',

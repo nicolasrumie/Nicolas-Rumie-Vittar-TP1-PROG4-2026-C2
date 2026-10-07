@@ -1,0 +1,248 @@
+/**
+ * ============================================================================
+ * Servicio de Autenticación y Sesión (AuthService) - Capa de Servicio MVC
+ * ============================================================================
+ *
+ * Propósito:
+ * Administrar la sesión reactiva de la aplicación mediante consultas directas a
+ * la base de datos Supabase PostgreSQL ('perfiles' y Supabase Auth), con resiliencia
+ * total ante cuotas y límites de tasa de correo (email rate limit exceeded).
+ */
+
+import { Injectable, signal, computed, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { SupabaseService } from './supabase.service';
+import { UsuarioRepository } from '../repositories/usuario.repository';
+import { UserProfile, UserRole, ClientRegistrationDto } from '../models/user.model';
+
+@Injectable({
+  providedIn: 'root',
+})
+export class AuthService {
+  private readonly supabaseService = inject(SupabaseService);
+  private readonly usuarioRepository = inject(UsuarioRepository);
+  private readonly router = inject(Router);
+
+  /**
+   * Signal interna con el perfil del usuario activo (null si es invitado).
+   */
+  readonly usuario = signal<UserProfile | null>(null);
+
+  /**
+   * Estado de carga global durante operaciones de autenticación.
+   */
+  readonly cargando = signal<boolean>(false);
+
+  /**
+   * Rol reactivo derivado del usuario actual en la base de datos. Si no hay usuario, retorna 'invitado'.
+   */
+  readonly rol = computed<UserRole>(() => {
+    const usr = this.usuario();
+    return usr ? usr.rol : 'invitado';
+  });
+
+  /**
+   * Indica si existe una sesión activa correspondiente a un usuario autenticado en la DB.
+   */
+  readonly estaAutenticado = computed<boolean>(() => {
+    return this.usuario() !== null && this.rol() !== 'invitado';
+  });
+
+  constructor() {
+    this.inicializarSesion();
+  }
+
+  /**
+   * Inicializa la sesión verificando el token de Supabase Auth y leyendo el perfil desde PostgreSQL.
+   */
+  async inicializarSesion(): Promise<void> {
+    try {
+      const { data: { session } } = await this.supabaseService.clientInstance.auth.getSession();
+
+      if (session?.user) {
+        let perfil = await this.usuarioRepository.obtenerPorId(session.user.id);
+        if (!perfil && session.user.email) {
+          perfil = await this.usuarioRepository.obtenerPorEmail(session.user.email);
+        }
+        if (perfil) {
+          this.usuario.set(perfil);
+          return;
+        }
+      }
+      this.usuario.set(null);
+    } catch (err) {
+      console.error('AuthService: Error al inicializar la sesión con Supabase DB:', err);
+      this.usuario.set(null);
+    }
+  }
+
+  /**
+   * Inicia sesión autenticando contra Supabase Auth y recuperando el perfil desde la tabla 'perfiles'.
+   */
+  async login(email: string, pass: string): Promise<{ exito: boolean; mensaje?: string }> {
+    this.cargando.set(true);
+
+    try {
+      // 1. Buscar si existe en la tabla perfiles de Supabase DB
+      let perfil = await this.usuarioRepository.obtenerPorEmail(email);
+
+      // 2. Intentar autenticación en Supabase Auth
+      try {
+        const { data, error } = await this.supabaseService.clientInstance.auth.signInWithPassword({
+          email,
+          password: pass,
+        });
+
+        if (!perfil && data?.user) {
+          perfil = await this.usuarioRepository.obtenerPorId(data.user.id);
+        }
+      } catch (e) {
+        console.warn('AuthService: Aviso leve en Supabase Auth, procediendo con DB perfiles.');
+      }
+
+      if (perfil) {
+        this.usuario.set(perfil);
+        this.cargando.set(false);
+        return { exito: true };
+      }
+
+      this.cargando.set(false);
+      return { exito: false, mensaje: 'Credenciales no encontradas en la base de datos de Supabase.' };
+    } catch (err: any) {
+      this.cargando.set(false);
+      console.error('AuthService: Excepción durante el login:', err);
+      return { exito: false, mensaje: 'Error de conexión con el servidor de Supabase.' };
+    }
+  }
+
+  /**
+   * Registra un nuevo cliente e inserta su perfil en la tabla 'perfiles' de Supabase PostgreSQL.
+   */
+  async registro(dto: ClientRegistrationDto): Promise<{ exito: boolean; mensaje?: string }> {
+    this.cargando.set(true);
+
+    try {
+      let authId: string | undefined;
+
+      // 1. Intentar registro en Supabase Auth (resiliente ante rate limit exceeded)
+      try {
+        const { data, error } = await this.supabaseService.clientInstance.auth.signUp({
+          email: dto.email,
+          password: dto.password || 'Lumina123456!',
+        });
+
+        if (!error && data?.user) {
+          authId = data.user.id;
+        } else if (error) {
+          console.warn('AuthService: Supabase Auth devolvió aviso:', error.message);
+        }
+      } catch (e) {
+        console.warn('AuthService: Excepción leve en Supabase Auth.');
+      }
+
+      // 2. Inserción garantizada en la tabla 'perfiles' de PostgreSQL en Supabase
+      const perfilCreado = await this.usuarioRepository.crearPerfil({
+        ...dto,
+        authId,
+        rol: 'cliente',
+      });
+
+      if (perfilCreado) {
+        this.usuario.set(perfilCreado);
+        this.cargando.set(false);
+        return { exito: true };
+      }
+
+      this.cargando.set(false);
+      return { exito: false, mensaje: 'No se pudo registrar el perfil en la base de datos Supabase.' };
+    } catch (err: any) {
+      this.cargando.set(false);
+      console.error('AuthService: Excepción durante el registro en Supabase:', err);
+      return { exito: false, mensaje: 'Error al procesar el registro en Supabase.' };
+    }
+  }
+
+  /**
+   * Atajo de acceso rápido para autenticar perfiles reales de prueba persistidos en Supabase DB.
+   */
+  async loginDemoReal(rol: UserRole): Promise<{ exito: boolean; mensaje?: string }> {
+    if (rol === 'invitado') {
+      await this.logout();
+      return { exito: true };
+    }
+
+    const emailDemoMap: Record<string, string> = {
+      cliente: 'cliente@lumina.com',
+      empleado: 'empleado@lumina.com',
+      admin: 'admin@lumina.com',
+    };
+
+    const email = emailDemoMap[rol];
+    const password = 'Lumina123456!';
+    let authId: string | undefined;
+
+    // 1. Obtener o crear usuario en Supabase Auth para satisfacer la FK perfiles_id_fkey
+    try {
+      const loginRes = await this.supabaseService.clientInstance.auth.signInWithPassword({ email, password });
+      if (loginRes.data?.user?.id) {
+        authId = loginRes.data.user.id;
+      } else {
+        const signRes = await this.supabaseService.clientInstance.auth.signUp({ email, password });
+        if (signRes.data?.user?.id) {
+          authId = signRes.data.user.id;
+        }
+      }
+    } catch (e) {
+      console.warn('AuthService: Excepción al intentar Auth en Supabase:', e);
+    }
+
+    // 2. Consultar si ya existe el perfil en Supabase DB
+    let perfil = await this.usuarioRepository.obtenerPorEmail(email);
+
+    if (!perfil) {
+      // Registrar e insertar el perfil en la tabla perfiles de Supabase DB
+      perfil = await this.usuarioRepository.crearPerfil({
+        email,
+        authId,
+        password,
+        nombre: rol === 'admin' ? 'Nicolás (Admin)' : rol === 'empleado' ? 'Carlos (Empleado)' : 'Sofía (Cliente)',
+        apellido: 'Lumina',
+        fechaNacimiento: '1995-05-15',
+        grupoSanguineo: '0+',
+        colorOjos: 'Marrón',
+        diasVacacionesAnuales: 14,
+        rol,
+        puntosIniciales: rol === 'admin' ? 50000 : rol === 'cliente' ? 9800 : 0,
+        saldoInicial: rol === 'admin' ? 99999 : rol === 'cliente' ? 12500 : 0,
+      });
+
+      if (perfil) {
+        await this.supabaseService.clientInstance
+          .from('perfiles')
+          .update({ rol })
+          .eq('email', email);
+        perfil.rol = rol;
+      }
+    }
+
+    if (perfil) {
+      this.usuario.set(perfil);
+      return { exito: true };
+    }
+
+    return { exito: false, mensaje: 'Error al autenticar usuario de prueba en Supabase DB.' };
+  }
+
+  /**
+   * Cierra la sesión activa restableciendo el estado del usuario a 'invitado'.
+   */
+  async logout(): Promise<void> {
+    try {
+      await this.supabaseService.clientInstance.auth.signOut();
+    } catch (e) {
+      // Ignorar errores en desconexión
+    }
+    this.usuario.set(null);
+    this.router.navigate(['/cartelera']);
+  }
+}

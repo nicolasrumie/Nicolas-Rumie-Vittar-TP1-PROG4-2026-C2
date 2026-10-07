@@ -1,0 +1,52 @@
+<div class="admin-page-wrapper">
+  <app-header></app-header>
+
+  <div class="admin-container">
+    <div class="admin-header">
+      <div class="badge-admin">⚙️ PANEL DE CONTROL ADMINISTRATIVO</div>
+      <h2>Gestión Global del Sistema Lumina Cine</h2>
+      <p>Administrador activo: {{ authService.usuario()?.nombre }} {{ authService.usuario()?.apellido }}</p>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <span class="metric-title">Películas en Cartelera</span>
+        <span class="metric-value">50</span>
+        <span class="metric-subtitle">2D, 3D, 4D y 5D Activas</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-title">Productos Candy Bar</span>
+        <span class="metric-value">25</span>
+        <span class="metric-subtitle">Combos y Golosinas</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-title">Salas Operativas</span>
+        <span class="metric-value">4</span>
+        <span class="metric-subtitle">Lúmina Premier & VIP</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-title">Clientes Registrados</span>
+        <span class="metric-value">1,420</span>
+        <span class="metric-subtitle">Programa de Fidelidad (RN-08)</span>
+      </div>
+    </div>
+
+    <div class="admin-actions-grid">
+      <div class="action-card">
+        <h3>🎬 ABM de Películas</h3>
+        <p>Alta, modificación y publicación de funciones, tráileres y clasificadores de edad (RF-04).</p>
+        <button class="btn-action">Gestionar Películas →</button>
+      </div>
+      <div class="action-card">
+        <h3>🍿 ABM de Candy Bar</h3>
+        <p>Administración de precios en ARS, stock, combos promocionales y puntos otorgados (RF-08).</p>
+        <button class="btn-action">Gestionar Confitería →</button>
+      </div>
+      <div class="action-card">
+        <h3>🏛️ Programación de Salas</h3>
+        <p>Asignación de horarios, formatos de proyección y aforos de butacas (RN-03).</p>
+        <button class="btn-action">Gestionar Salas →</button>
+      </div>
+    </div>
+  </div>
+</div>

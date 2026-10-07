@@ -1,0 +1,157 @@
+<div class="perfil-page-wrapper">
+  <!-- Cabecera de Navegación Global -->
+  <app-header></app-header>
+
+  <div class="perfil-container" *ngIf="authService.usuario() as user">
+    <!-- Ficha del Perfil -->
+    <div class="perfil-header-card">
+      <div class="user-avatar">
+        <span>{{ (user.nombre || 'U').charAt(0) }}{{ (user.apellido || 'L').charAt(0) }}</span>
+      </div>
+      <div class="user-info">
+        <h2 class="user-name">{{ user.nombre || 'Usuario' }} {{ user.apellido || 'Lumina' }}</h2>
+        <p class="user-email">{{ user.email }}</p>
+        <div class="role-badge-group">
+          <span class="badge-role" [ngClass]="'role-' + (user.rol || 'cliente')">
+            ROL AUTENTICADO: {{ (user.rol || 'cliente') | uppercase }}
+          </span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-logout" (click)="onCerrarSesion()">
+          <svg xmlns="http://www.w3.org/2000/svg" class="logout-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Cerrar Sesión</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mensaje de Operación (Canje de Puntos) -->
+    <div 
+      class="alert-banner" 
+      *ngIf="mensajeOperacion() as msg"
+      [class.alert-exito]="msg.tipo === 'exito'"
+      [class.alert-error]="msg.tipo === 'error'"
+    >
+      {{ msg.texto }}
+    </div>
+
+    <!-- Tarjeta VIP del Programa de Fidelización (RN-08) -->
+    <div class="fidelity-card">
+      <div class="fidelity-content">
+        <div class="fidelity-top">
+          <span class="fidelity-logo">✦ LÚMINA FIDELITY VIP</span>
+          <span class="fidelity-chip">NIVEL PREMIER</span>
+        </div>
+        <div class="fidelity-points">
+          <span class="points-number">{{ user.puntosFidelidad ?? 0 }}</span>
+          <span class="points-label">PUNTOS ACUMULADOS DISPONIBLES (RN-08)</span>
+        </div>
+        <div class="fidelity-footer">
+          <span>Titular: {{ user.nombre || 'Usuario' }} {{ user.apellido || 'Lumina' }}</span>
+          <span>Acumulás 1 punto por cada $1 ARS consumido en funciones o confitería</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sección de Canje de Beneficios por Puntos (RN-08 - Consulta desde Supabase cupones) -->
+    <section class="benefits-section">
+      <div class="section-title-group">
+        <h3>🎁 Catálogo de Canje de Puntos de Fidelidad</h3>
+        <p>Utilizá tus puntos acumulados para canjear entradas, combos de confitería o descuentos exclusivos.</p>
+      </div>
+
+      <div *ngIf="cargandoBeneficios()" class="loading-state">
+        Cargando catálogo de beneficios desde Supabase...
+      </div>
+
+      <div *ngIf="!cargandoBeneficios() && beneficios().length > 0" class="benefits-grid">
+        <div class="benefit-card" *ngFor="let b of beneficios()">
+          <div class="benefit-icon">🎁</div>
+          <div class="benefit-info">
+            <h4>Código: {{ b.codigo }}</h4>
+            <p>{{ b.descripcion }}</p>
+            <span class="badge-cost">{{ b.puntosRequeridos }} PTS</span>
+          </div>
+          <button 
+            class="btn-canjear"
+            [disabled]="(user.puntosFidelidad ?? 0) < b.puntosRequeridos"
+            (click)="onCanjearBeneficio(b)"
+          >
+            {{ (user.puntosFidelidad ?? 0) >= b.puntosRequeridos ? 'Canjear Beneficio' : 'Puntos Insuficientes' }}
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="!cargandoBeneficios() && beneficios().length === 0" class="empty-history">
+        No existen beneficios o cupones activos configurados en Supabase.
+      </div>
+    </section>
+
+    <!-- Sección de Historial de Puntos y Movimientos (RN-08) -->
+    <section class="history-section">
+      <div class="section-title-group">
+        <h3>📜 Historial de Acreditaciones y Canjes</h3>
+        <p>Registro transparente de movimientos de puntos de fidelidad.</p>
+      </div>
+
+      <div class="history-table-container">
+        <div *ngIf="cargandoHistorial()" class="loading-state">
+          Cargando historial de movimientos...
+        </div>
+
+        <table *ngIf="!cargandoHistorial() && historialPuntos().length > 0" class="history-table">
+          <thead>
+            <tr>
+              <th>Fecha y Hora</th>
+              <th>Tipo</th>
+              <th>Concepto</th>
+              <th>Puntos</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let h of historialPuntos()">
+              <td class="col-date">{{ h.creadoEn | date:'dd/MM/yyyy HH:mm' }}</td>
+              <td>
+                <span class="type-pill" [class.type-acred]="h.tipo === 'acreditacion'" [class.type-canje]="h.tipo === 'canje'">
+                  {{ h.tipo === 'acreditacion' ? 'Acreditación +' : 'Canje -' }}
+                </span>
+              </td>
+              <td>{{ h.concepto }}</td>
+              <td class="col-points" [class.pts-plus]="h.tipo === 'acreditacion'" [class.pts-minus]="h.tipo === 'canje'">
+                {{ h.tipo === 'acreditacion' ? '+' : '-' }}{{ h.puntos }} pts
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div *ngIf="!cargandoHistorial() && historialPuntos().length === 0" class="empty-history">
+          No hay movimientos de puntos registrados aún.
+        </div>
+      </div>
+    </section>
+
+    <!-- Detalles Adicionales del Perfil (RF-02) -->
+    <div class="details-grid">
+      <div class="detail-card">
+        <h3>Billetera Virtual (RN-09)</h3>
+        <p class="saldo-text">{{ (user.saldoBilletera ?? 0) | precioArs }}</p>
+        <small>Saldo en pesos ARS para compra de entradas o consumos en confitería</small>
+      </div>
+
+      <div class="detail-card">
+        <h3>Ficha Personal y Médica (RF-02)</h3>
+        <ul class="meta-list">
+          <li><strong>ID de Usuario (UUID):</strong> <code>{{ user.id }}</code></li>
+          <li><strong>Fecha Nacimiento:</strong> {{ user.fechaNacimiento || 'No especificada' }}</li>
+          <li><strong>Grupo Sanguíneo:</strong> {{ user.grupoSanguineo || '0+' }}</li>
+          <li><strong>Color de Ojos:</strong> {{ user.colorOjos || 'Marrón' }}</li>
+          <li><strong>Días Vacaciones Anuales:</strong> {{ user.diasVacacionesAnuales ?? 14 }} días</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

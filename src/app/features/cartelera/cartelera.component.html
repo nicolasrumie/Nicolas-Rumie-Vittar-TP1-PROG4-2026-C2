@@ -1,0 +1,327 @@
+<!--
+  ============================================================================
+  Plantilla Visual de la Cartelera (cartelera.component.html) - Lumina Cine
+  ============================================================================
+
+  Propósito:
+  Renderizar la interfaz de usuario de la cartelera cinematográfica pública con:
+  1. Navegación pública deslogueada: Solo expone los módulos "Cartelera" y "Candy Bar".
+  2. Búsqueda y Filtros en Tiempo Real con Sincronización ngModel (RF-05).
+  3. RF-06 Top 3 Más Populares (Ranking Dinámico).
+  4. Grilla de Cartelera Completa (4 Tarjetas por Fila con Estructura Rígida):
+     Separación limpia entre Póster e Información para garantía de encuadre uniforme
+     en todos los formatos (2D, 3D, 4D, 5D).
+  5. Pie de Página Institucional (TP N.º 1).
+-->
+
+<div class="cinema-app-wrapper">
+
+  <!-- ======================================================================= -->
+  <!-- 1. ENCABEZADO Y BARRA DE NAVEGACIÓN PRINCIPAL (DESLOGUEADO)             -->
+  <!-- ======================================================================= -->
+  <app-header></app-header>
+
+  <!-- ======================================================================= -->
+  <!-- 2. SECCIÓN HERO Y BANNER INSTITUCIONAL                                  -->
+  <!-- ======================================================================= -->
+  <section class="hero-section">
+    <div class="hero-content">
+      
+      <!-- Título Principal de Impacto -->
+      <h1 class="hero-title">
+        LA MAGIA DE LA LUZ <br />
+        <span class="hero-title-sub">en la pantalla de <strong class="brand-highlight">LÚMINA</strong></span>
+      </h1>
+
+      <!-- Subtítulo de Presentación de Servicios -->
+      <p class="hero-subtitle">
+        Sistemas de proyección 2D, 3D, 4D y 5D con sonido inmersivo. Elegí tus butacas contiguas con visualización interactiva y disfrutá del mejor Candy Bar.
+      </p>
+
+      <!-- Buscador en Tiempo Real por Título o Sinopsis (RF-05) -->
+      <div class="search-bar-wrapper">
+        <div class="search-input-container">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            class="search-input"
+            placeholder="Buscar por título de película o sinopsis..."
+            [(ngModel)]="busquedaText"
+          />
+          @if (busquedaText) {
+            <button class="clear-search-btn" (click)="busquedaText = ''" title="Limpiar búsqueda">✕</button>
+          }
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 3. SECCIÓN RF-06: TOP 3 MÁS POPULARES (RANKING DINÁMICO)                -->
+  <!-- ======================================================================= -->
+  <section class="top3-section">
+    <div class="section-header-top3">
+      <div class="top3-title-badge">
+        <span class="rf-tag">RF-06</span>
+        <h2 class="top3-title">TOP 3 MÁS POPULARES</h2>
+        <span class="ranking-pill">RANKING DINÁMICO</span>
+      </div>
+      <span class="top3-calc-note">Calculado por volumen de espectadores</span>
+    </div>
+
+    <!-- Grilla de Tarjetas Destacadas Top 3 -->
+    <div class="top3-grid">
+      @for (peli of peliculaService.top3Populares(); track peli.id; let i = $index) {
+        <div class="top3-card" [class.leader-card]="i === 0">
+          
+          <!-- Encabezado de la tarjeta con ranking e insignia de edad -->
+          <div class="top3-card-header">
+            @if (i === 0) {
+              <span class="rank-badge rank-1">#1 LÍDER DE TAQUILLA</span>
+            } @else if (i === 1) {
+              <span class="rank-badge rank-2">#2 2º PUESTO</span>
+            } @else {
+              <span class="rank-badge rank-3">#3 3º PUESTO</span>
+            }
+
+            <span class="age-badge" [class.age-atp]="peli.clasificacionEtaria === 'ATP'" [class.age-restricto]="peli.clasificacionEtaria !== 'ATP'">
+              {{ peli.clasificacionEtaria === 'ATP' ? 'ATP (Apto Todo Público)' : peli.clasificacionEtaria + ' (Mayores de ' + peli.clasificacionEtaria.replace('+', '') + ' años)' }}
+            </span>
+          </div>
+
+          <!-- Imagen / Póster -->
+          <div class="top3-image-wrapper">
+            <img [src]="peli.posterUrl" [alt]="peli.titulo" class="top3-poster-img" />
+          </div>
+
+          <!-- Información y detalles de la película -->
+          <div class="top3-card-body">
+            <div class="top3-meta-info">
+              <span class="meta-item">
+                <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                {{ peli.duracionMinutos | duracion }}
+              </span>
+              <span class="meta-divider">•</span>
+              <span class="meta-item espectadores-count">
+                {{ peli.espectadoresCount }} espectadores
+              </span>
+            </div>
+
+            <h3 class="top3-movie-title">{{ peli.titulo }}</h3>
+            <p class="top3-movie-synopsis">{{ peli.sinopsis }}</p>
+
+            <!-- Formatos de Proyección Disponibles y Botón de Acción -->
+            <div class="top3-card-footer">
+              <div class="format-tags">
+                @for (fmt of peli.formatos; track fmt) {
+                  <span class="format-tag">{{ fmt }}</span>
+                }
+              </div>
+
+              <a routerLink="/auth/login" class="btn-elegir-horario">
+                Elegir Horario →
+              </a>
+            </div>
+
+          </div>
+
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 4. SECCIÓN CARTELERA COMPLETA Y FILTROS CRUZADOS                        -->
+  <!-- ======================================================================= -->
+  <section class="cartelera-completa-section">
+    
+    <!-- Encabezado de la Cartelera Completa -->
+    <div class="cartelera-header">
+      <h2 class="cartelera-title">CARTELERA COMPLETA</h2>
+      <span class="obras-count-badge">
+        {{ peliculaService.peliculasFiltradas().length }} obras disponibles
+      </span>
+    </div>
+
+    <!-- Barra de Filtros Cruzados con Enlace ngModel para Reseteo Completo -->
+    <div class="filters-bar">
+      
+      <!-- 1. Filtro Género -->
+      <div class="filter-group">
+        <label class="filter-label">GÉNERO</label>
+        <select 
+          class="filter-select"
+          [ngModel]="peliculaService.filtroGenero()"
+          (ngModelChange)="onCambiarGenero($event)"
+        >
+          <option value="todos">Todos los géneros</option>
+          <option value="Animación">Animación</option>
+          <option value="Acción">Acción</option>
+          <option value="Drama">Drama</option>
+          <option value="Ciencia Ficción">Ciencia Ficción</option>
+          <option value="Terror">Terror</option>
+        </select>
+      </div>
+
+      <!-- 2. Filtro Formato de Proyección -->
+      <div class="filter-group">
+        <label class="filter-label">FORMATO PROYECCIÓN</label>
+        <select 
+          class="filter-select"
+          [ngModel]="peliculaService.filtroFormato()"
+          (ngModelChange)="onCambiarFormato($event)"
+        >
+          <option value="todos">Todos (2D, 3D, 4D, 5D)</option>
+          <option value="2D">2D</option>
+          <option value="3D">3D</option>
+          <option value="4D">4D</option>
+          <option value="5D">5D</option>
+        </select>
+      </div>
+
+      <!-- 3. Filtro Clasificación Etaria -->
+      <div class="filter-group">
+        <label class="filter-label">CLASIFICACIÓN ETARIA</label>
+        <select 
+          class="filter-select"
+          [ngModel]="peliculaService.filtroClasificacion()"
+          (ngModelChange)="onCambiarClasificacion($event)"
+        >
+          <option value="todos">Todas las edades</option>
+          <option value="ATP">ATP (Apto Todo Público)</option>
+          <option value="+13">+13 (Mayores de 13)</option>
+          <option value="+16">+16 (Mayores de 16)</option>
+          <option value="+18">+18 (Mayores de 18)</option>
+        </select>
+      </div>
+
+      <!-- 4. Filtro Idioma y Subtítulos -->
+      <div class="filter-group">
+        <label class="filter-label">IDIOMA / SUBTÍTULOS</label>
+        <select 
+          class="filter-select"
+          [ngModel]="peliculaService.filtroIdioma()"
+          (ngModelChange)="onCambiarIdioma($event)"
+        >
+          <option value="todos">Todos los idiomas</option>
+          <option value="castellano">Castellano</option>
+          <option value="subtitulada">Subtitulada</option>
+          <option value="original">Idioma Original</option>
+        </select>
+      </div>
+
+    </div>
+
+    <!-- Grilla de Películas de la Cartelera (Estructura Modular Rígida e Invariable) -->
+    @if (peliculasMostradas().length > 0) {
+      <div class="movies-grid">
+        @for (peli of peliculasMostradas(); track peli.id) {
+          <div class="movie-card">
+            
+            <!-- 1. Contenedor del Póster (Encuadre Fijo de 320px) -->
+            <div class="movie-poster-container">
+              <img [src]="peli.posterUrl" [alt]="peli.titulo" class="movie-poster-img" />
+              
+              <!-- Badge Superior Flotante dentro del Póster -->
+              <div class="movie-top-badges">
+                @if (peli.esPreventa) {
+                  <span class="badge-preventa">PREVENTA | ATP</span>
+                } @else {
+                  <span class="badge-edad-card">
+                    {{ peli.clasificacionEtaria === 'ATP' ? 'ATP (Apto Todo Público)' : peli.clasificacionEtaria + ' (Mayores de ' + peli.clasificacionEtaria.replace('+', '') + ' años)' }}
+                  </span>
+                }
+              </div>
+            </div>
+
+            <!-- 2. Cuerpo de Información de la Tarjeta (Base Fija de 190px) -->
+            <div class="movie-card-body">
+              
+              <!-- Etiquetas de formatos de proyección -->
+              <div class="card-format-tags">
+                @for (fmt of peli.formatos; track fmt) {
+                  <span class="mini-format-tag">{{ fmt }}</span>
+                }
+              </div>
+
+              <!-- Duración y Valoración -->
+              <div class="card-meta-line">
+                <span class="meta-duration">
+                  <svg class="mini-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                  {{ peli.duracionMinutos | duracion }}
+                </span>
+                <span class="meta-rating">★ {{ peli.valoracionPromedio }}</span>
+              </div>
+
+              <!-- Título y Sinopsis Cortada con Ellipsis -->
+              <h3 class="card-movie-title" [title]="peli.titulo">{{ peli.titulo }}</h3>
+              <p class="card-movie-synopsis">{{ peli.sinopsis }}</p>
+
+              <!-- Botón Ver Funciones -->
+              <a routerLink="/auth/login" class="btn-ver-funciones">
+                VER FUNCIONES →
+              </a>
+
+            </div>
+
+          </div>
+        }
+      </div>
+
+      <!-- BOTÓN "VER MÁS PELÍCULAS" PARA PAGINACIÓN PROGRESIVA -->
+      @if (tieneMasPeliculas()) {
+        <div class="ver-mas-container">
+          <button class="btn-ver-mas-peliculas" (click)="cargarMasPeliculas()">
+            Ver más películas
+            <svg class="btn-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
+      }
+    } @else {
+      <!-- Mensaje cuando la búsqueda o filtros no arrojan resultados -->
+      <div class="no-results-box">
+        <p>No se encontraron películas que coincidan con los filtros seleccionados.</p>
+        <button class="btn-reset-filters" (click)="limpiarFiltros()">Restablecer Filtros</button>
+      </div>
+    }
+
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 5. PIE DE PÁGINA INSTITUCIONAL (FOOTER ACADÉMICO)                       -->
+  <!-- ======================================================================= -->
+  <footer class="main-footer">
+    <div class="footer-container">
+      
+      <!-- Marca e información del sistema -->
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <span class="sparkle">✦</span>
+          <strong>LÚMINA CINE</strong>
+        </div>
+        <p class="footer-desc">Sistema de Gestión Cinematográfica, Venta Multicanal y Fidelización</p>
+      </div>
+
+      <!-- Datos Institucionales y Académicos (TP N.º 1) -->
+      <div class="footer-academic-info">
+        <p>Trabajo Práctico N.º 1 • Programación IV • División 141</p>
+        <p class="academic-names">Alumno: <strong>Nicolás Rumie Vittar</strong> • Docente: <strong>Lic. Ricardo Gastón Plazas</strong></p>
+        <p class="academic-tech">Arquitectura Angular Standalone + Signals + Transacciones ACID + Supabase BaaS</p>
+      </div>
+
+    </div>
+  </footer>
+
+</div>

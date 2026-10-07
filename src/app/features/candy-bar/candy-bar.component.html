@@ -1,0 +1,211 @@
+<!--
+  ============================================================================
+  Plantilla Visual del Candy Bar (candy-bar.component.html) - Lumina Cine
+  ============================================================================
+
+  Propósito:
+  Renderizar el catálogo de confitería, pochoclos, bebidas y combos gourmet (RF-08),
+  con cálculo automático de puntos de fidelidad (RN-08) y panel flotante de carrito.
+-->
+
+<div class="cinema-app-wrapper">
+
+  <!-- ======================================================================= -->
+  <!-- 1. ENCABEZADO Y BARRA DE NAVEGACIÓN PRINCIPAL (DESLOGUEADO)             -->
+  <!-- ======================================================================= -->
+  <app-header></app-header>
+
+  <!-- ======================================================================= -->
+  <!-- 2. SECCIÓN HERO BANNER CANDY BAR                                        -->
+  <!-- ======================================================================= -->
+  <section class="candy-hero-section">
+    <div class="candy-hero-content">
+      <span class="candy-hero-tag">RF-08 • EXPENDIO GOURMET</span>
+      <h1 class="candy-hero-title">
+        CANDY BAR & <span class="gold-text">COMBOS EXCLUSIVOS</span>
+      </h1>
+      <p class="candy-hero-subtitle">
+        El complemento ideal para tu función cinematográfica. Acumulá 1 punto de fidelidad por cada $1 ARS consumido (RN-08).
+      </p>
+    </div>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 3. GALERÍA DE PRODUCTOS Y FILTROS POR CATEGORÍA                         -->
+  <!-- ======================================================================= -->
+  <section class="candy-main-section">
+    
+    <!-- Pestañas de Selección de Categoría -->
+    <div class="category-tabs">
+      <button 
+        class="tab-btn" 
+        [class.active]="candyService.categoriaSeleccionada() === 'todos'"
+        (click)="onSeleccionarCategoria('todos')"
+      >
+        Todos los Productos
+      </button>
+
+      <button 
+        class="tab-btn" 
+        [class.active]="candyService.categoriaSeleccionada() === 'combos'"
+        (click)="onSeleccionarCategoria('combos')"
+      >
+        ✨ Combos Promocionales
+      </button>
+
+      <button 
+        class="tab-btn" 
+        [class.active]="candyService.categoriaSeleccionada() === 'pochoclos'"
+        (click)="onSeleccionarCategoria('pochoclos')"
+      >
+        🍿 Pochoclos
+      </button>
+
+      <button 
+        class="tab-btn" 
+        [class.active]="candyService.categoriaSeleccionada() === 'bebidas'"
+        (click)="onSeleccionarCategoria('bebidas')"
+      >
+        🥤 Bebidas
+      </button>
+
+      <button 
+        class="tab-btn" 
+        [class.active]="candyService.categoriaSeleccionada() === 'golosinas'"
+        (click)="onSeleccionarCategoria('golosinas')"
+      >
+        🍫 Nachos & Golosinas
+      </button>
+    </div>
+
+    <!-- Contenedor Principal: Grilla de Productos + Resumen del Carrito -->
+    <div class="candy-layout">
+      
+      <!-- Grilla de Tarjetas de Confitería -->
+      <div class="candy-grid-wrapper">
+        <div class="candy-grid">
+          @for (item of productosMostrados(); track item.id) {
+            <div class="candy-card">
+              
+              <!-- Imagen del Producto con Insignia de Puntos (RN-08) -->
+              <div class="candy-image-box">
+                <img [src]="item.imagenUrl" [alt]="item.nombre" class="candy-img" />
+                <span class="puntos-badge">+{{ item.puntosOtorgados | number }} pts</span>
+              </div>
+
+              <!-- Información del Producto -->
+              <div class="candy-card-body">
+                <h3 class="candy-title">{{ item.nombre }}</h3>
+                <p class="candy-desc">{{ item.descripcion }}</p>
+
+                <!-- Precio y Selector de Cantidad -->
+                <div class="candy-card-footer">
+                  <span class="candy-precio">{{ item.precioArs | precioArs }}</span>
+
+                  <div class="cart-controls">
+                    @if (obtenerCantidadEnCarrito(item.id) > 0) {
+                      <button class="btn-qty" (click)="onDecrementar(item.id)">-</button>
+                      <span class="qty-count">{{ obtenerCantidadEnCarrito(item.id) }}</span>
+                      <button class="btn-qty" (click)="onAgregar(item)">+</button>
+                    } @else {
+                      <button class="btn-add-cart" (click)="onAgregar(item)">
+                        + Agregar
+                      </button>
+                    }
+                  </div>
+                </div>
+
+              </div>
+
+            </div>
+          }
+        </div>
+
+        <!-- Botón Ver Más Productos -->
+        @if (tieneMasProductos()) {
+          <div class="ver-mas-container">
+            <button class="btn-ver-mas-candy" (click)="cargarMasProductos()">
+              Ver más productos 🍿
+            </button>
+          </div>
+        }
+      </div>
+
+      <!-- Panel Lateral de Resumen del Carrito de Confitería -->
+      <aside class="cart-summary-panel">
+        <div class="summary-header">
+          <h3 class="summary-title">🛒 Carrito Candy Bar</h3>
+          <span class="cart-badge">{{ candyService.totalUnidadesCarrito() }} ítems</span>
+        </div>
+
+        @if (candyService.carrito().length > 0) {
+          <div class="cart-items-list">
+            @for (cartItem of candyService.carrito(); track cartItem.producto.id) {
+              <div class="cart-item-row">
+                <div class="cart-item-info">
+                  <span class="cart-item-title">{{ cartItem.producto.nombre }}</span>
+                  <span class="cart-item-sub">
+                    {{ cartItem.cantidad }} x {{ cartItem.producto.precioArs | precioArs }}
+                  </span>
+                </div>
+                <div class="cart-item-actions">
+                  <span class="cart-item-total">
+                    {{ (cartItem.producto.precioArs * cartItem.cantidad) | precioArs }}
+                  </span>
+                  <button class="btn-remove-item" (click)="onEliminar(cartItem.producto.id)" title="Eliminar">✕</button>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Totalizadores e Indicador de Fidelidad (RN-08) -->
+          <div class="summary-totals">
+            <div class="total-row points-row">
+              <span>Puntos a Acumular (RN-08):</span>
+              <strong class="points-val">+{{ candyService.totalPuntosAcumulados() | number }} pts</strong>
+            </div>
+
+            <div class="total-row final-total-row">
+              <span>Monto Total:</span>
+              <strong class="total-val">{{ candyService.totalCarritoArs() | precioArs }}</strong>
+            </div>
+
+            <a routerLink="/auth/login" class="btn-checkout">
+              Proceder al Pago / Reserva →
+            </a>
+          </div>
+        } @else {
+          <!-- Estado Carrito Vacío -->
+          <div class="empty-cart-box">
+            <span class="empty-cart-icon">🍿</span>
+            <p>Tu carrito de confitería está vacío.</p>
+            <small>¡Elegí tus combos o pochoclos favoritos!</small>
+          </div>
+        }
+      </aside>
+
+    </div>
+
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- 4. PIE DE PÁGINA INSTITUCIONAL                                          -->
+  <!-- ======================================================================= -->
+  <footer class="main-footer">
+    <div class="footer-container">
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <span class="sparkle">✦</span>
+          <strong>LÚMINA CINE</strong>
+        </div>
+        <p class="footer-desc">Sistema de Gestión Cinematográfica, Venta Multicanal y Fidelización</p>
+      </div>
+
+      <div class="footer-academic-info">
+        <p>Trabajo Práctico N.º 1 • Programación IV • División 141</p>
+        <p class="academic-names">Alumno: <strong>Nicolás Rumie Vittar</strong> • Docente: <strong>Lic. Ricardo Gastón Plazas</strong></p>
+      </div>
+    </div>
+  </footer>
+
+</div>

@@ -12,38 +12,34 @@
  * ¿Cómo funciona en Angular moderno?
  * 1. Es un guard funcional de orden superior (`roleGuard(allowedRoles: UserRole[])`).
  * 2. Se asocia en la definición de rutas en `app.routes.ts`:
- *    `canActivate: [authGuard, roleGuard(['admin'])]`
- * 3. Lee los datos de la ruta (`route.data['expectedRoles']`) o los argumentos pasados
- *    a la función factoría.
- * 4. Obtiene el rol del usuario actual desde su metadata o perfil en Supabase.
- * 5. Si el rol del usuario se encuentra en la lista autorizada, permite el paso (`true`).
- * 6. De lo contrario, redirige a una pantalla de acceso denegado (`/unauthorized`) o al inicio (`/`).
+ *    `canActivate: [roleGuard(['admin'])]`
+ * 3. Evalúa la Signal reactiva `authService.rol()` para validar el rol del usuario.
+ * 4. Si el rol actual se encuentra en la lista autorizada (`expectedRoles`), permite el paso.
+ * 5. De lo contrario, redirige a la pantalla de acceso no autorizado `/unauthorized`.
  */
 
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { SupabaseService } from '../services/supabase.service';
+import { AuthService } from '../services/auth.service';
 import { UserRole } from '../models/user.model';
 
 export const roleGuard = (expectedRoles: UserRole[]): CanActivateFn => {
-  return async (route, state) => {
-    const supabaseService = inject(SupabaseService);
+  return (route, state) => {
+    const authService = inject(AuthService);
     const router = inject(Router);
 
-    const { data: { user } } = await supabaseService.clientInstance.auth.getUser();
+    const rolActual = authService.rol();
 
-    if (!user) {
-      return router.createUrlTree(['/auth/login']);
-    }
-
-    // El rol del usuario puede residir en app_metadata o en la tabla de perfiles
-    const userRole = (user.app_metadata?.['role'] || user.user_metadata?.['role'] || 'cliente') as UserRole;
-
-    if (expectedRoles.includes(userRole)) {
+    if (expectedRoles.includes(rolActual)) {
       return true;
     }
 
-    // Redirige al inicio si no posee los permisos requeridos
+    if (rolActual === 'invitado') {
+      return router.createUrlTree(['/auth/login'], {
+        queryParams: { returnUrl: state.url },
+      });
+    }
+
     return router.createUrlTree(['/unauthorized']);
   };
 };

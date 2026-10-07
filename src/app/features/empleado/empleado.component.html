@@ -1,0 +1,44 @@
+<div class="op-page-wrapper">
+  <app-header></app-header>
+
+  <div class="op-container">
+    <div class="op-header">
+      <div class="badge-tag">🎟️ MÓDULO OPERATIVO DE SALAS</div>
+      <h2>Escáner y Validación de Entradas QR</h2>
+      <p>Operador activo: {{ authService.usuario()?.nombre }} {{ authService.usuario()?.apellido }} (Rol: Empleado)</p>
+    </div>
+
+    <div class="scanner-card">
+      <div class="scanner-input-group">
+        <label for="qrInput">Ingrese o escanee el Código de Entrada / Ticket QR:</label>
+        <div class="input-with-button">
+          <input
+            type="text"
+            id="qrInput"
+            [ngModel]="codigoQrInput()"
+            (ngModelChange)="codigoQrInput.set($event)"
+            placeholder="Ej: TKT-SPIDER-9821"
+            class="form-control"
+          />
+          <button class="btn-scan" (click)="onEscanear()">Validar Ticket 🔍</button>
+        </div>
+      </div>
+
+      <!-- Resultado del Escaneo -->
+      <div class="scan-result" *ngIf="resultadoEscaneo() as res" [class.valido]="res.valido">
+        <div class="result-header">
+          <span class="status-icon">✓</span>
+          <h3>{{ res.mensaje }}</h3>
+        </div>
+        <div class="ticket-details" *ngIf="res.ticket">
+          <p><strong>Película:</strong> {{ res.ticket.pelicula }}</p>
+          <p><strong>Sala:</strong> {{ res.ticket.sala }}</p>
+          <p><strong>Ubicación:</strong> {{ res.ticket.butaca }}</p>
+          <p><strong>Horario:</strong> {{ res.ticket.horario }}</p>
+          <p><strong>Candy Bar:</strong> {{ res.ticket.comboCandy }}</p>
+        </div>
+        <button class="btn-reset" (click)="onLimpiar()">Siguiente Ticket →</button>
+      </div>
+    </div>
+  </div>
+</div>

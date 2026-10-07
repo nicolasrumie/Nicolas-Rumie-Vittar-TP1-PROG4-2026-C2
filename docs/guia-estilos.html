@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Guía de Estilos y Componentes Visuales — Lumina Cine 🎬</title>
+    
+    <!-- Importación de Estilos Globales de la Aplicación -->
+    <link rel="stylesheet" href="../src/styles.css" />
+
+    <style>
+      /* Estilos específicos para la presentación de la Guía de Estilos */
+      body {
+        background-color: var(--bg-cinema-dark, #0f111a);
+        color: var(--text-primary, #ffffff);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        line-height: 1.6;
+        padding: 2rem;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      header.guide-header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding-bottom: 1.5rem;
+        margin-bottom: 2.5rem;
+      }
+
+      h1 {
+        font-size: 2.2rem;
+        font-weight: 800;
+        color: var(--text-primary);
+      }
+
+      .guide-subtitle {
+        color: var(--text-secondary);
+        font-size: 1rem;
+      }
+
+      .section-card {
+        background-color: var(--bg-cinema-surface, #1a1d2c);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 1.8rem;
+        margin-bottom: 2.5rem;
+      }
+
+      h2 {
+        font-size: 1.4rem;
+        font-weight: 700;
+        margin-bottom: 1rem;
+        color: var(--color-gold, #f5c518);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .preview-box {
+        background-color: var(--bg-cinema-dark, #0f111a);
+        border: 1px dashed rgba(255, 255, 255, 0.15);
+        border-radius: 8px;
+        padding: 1.5rem;
+        margin: 1rem 0;
+      }
+
+      pre {
+        background-color: #0b0d14;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
+        padding: 1rem;
+        overflow-x: auto;
+        color: #e2e8f0;
+        font-size: 0.85rem;
+      }
+
+      code {
+        font-family: 'Consolas', 'Courier New', monospace;
+      }
+
+      /* Componentes de Previsualización */
+      .demo-nav {
+        display: flex;
+        gap: 0.5rem;
+        background-color: rgba(255, 255, 255, 0.04);
+        padding: 0.3rem 0.4rem;
+        border-radius: 9999px;
+        width: fit-content;
+      }
+
+      .demo-btn {
+        padding: 0.45rem 1.1rem;
+        border-radius: 9999px;
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 500;
+      }
+
+      .demo-btn.active {
+        background-color: var(--bg-cinema-elevated, #2c324b);
+        color: var(--text-primary);
+      }
+
+      .demo-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1.2rem;
+      }
+
+      .demo-card {
+        background-color: var(--bg-cinema-card, #222638);
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      .demo-card-img {
+        height: 240px;
+        background-color: #2a2e45;
+        background-size: cover;
+        background-position: center;
+        position: relative;
+      }
+
+      .demo-badge {
+        position: absolute;
+        top: 0.6rem;
+        left: 0.6rem;
+        background-color: rgba(15, 17, 26, 0.85);
+        color: #ffffff;
+        font-size: 0.65rem;
+        font-weight: 800;
+        padding: 0.2rem 0.5rem;
+        border-radius: 4px;
+      }
+
+      .demo-card-content {
+        padding: 1rem;
+      }
+
+      .demo-card-title {
+        font-size: 0.95rem;
+        font-weight: 800;
+        margin-bottom: 0.4rem;
+      }
+
+      .demo-btn-action {
+        width: 100%;
+        padding: 0.5rem;
+        background-color: var(--color-primary, #e50914);
+        border: none;
+        border-radius: 4px;
+        color: #ffffff;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .seat-demo {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+
+      .seat-pill {
+        padding: 0.4rem 0.8rem;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+
+    <!-- Encabezado de la Guía -->
+    <header class="guide-header">
+      <h1>🎬 Guía de Estilos y Componentes Visuales — Lumina Cine</h1>
+      <p class="guide-subtitle">
+        Documentación interactiva con previsualización en vivo y código fuente HTML/CSS para cada componente.
+      </p>
+    </header>
+
+    <!-- Sección 1: Tokens Globales -->
+    <section class="section-card">
+      <h2>🎨 1. Paleta de Colores y Tokens Globales</h2>
+      <p>Tokens de diseño cinematográfico definidos en <code>src/styles.css</code>:</p>
+      
+      <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+        <div style="background: #0f111a; padding: 1rem; border-radius: 8px; border: 1px solid #333; flex: 1; min-width: 150px;">
+          <strong>--bg-cinema-dark</strong><br /><small>#0f111a</small>
+        </div>
+        <div style="background: #1a1d2c; padding: 1rem; border-radius: 8px; border: 1px solid #333; flex: 1; min-width: 150px;">
+          <strong>--bg-cinema-surface</strong><br /><small>#1a1d2c</small>
+        </div>
+        <div style="background: #e50914; padding: 1rem; border-radius: 8px; color: white; flex: 1; min-width: 150px;">
+          <strong>--color-primary</strong><br /><small>#e50914</small>
+        </div>
+        <div style="background: #f5c518; padding: 1rem; border-radius: 8px; color: black; flex: 1; min-width: 150px;">
+          <strong>--color-gold</strong><br /><small>#f5c518</small>
+        </div>
+        <div style="background: #0ea5e9; padding: 1rem; border-radius: 8px; color: white; flex: 1; min-width: 150px;">
+          <strong>--color-accessible</strong><br /><small>#0ea5e9</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sección 2: Encabezado Público (Deslogueado) -->
+    <section class="section-card">
+      <h2>📌 2. Navbar Público (Estado Deslogueado)</h2>
+      <p>Muestra únicamente los accesos públicos a <strong>Cartelera</strong> y <strong>Candy Bar</strong>:</p>
+
+      <div class="preview-box">
+        <div class="demo-nav">
+          <a href="#" class="demo-btn active">Cartelera</a>
+          <a href="#" class="demo-btn">🍿 Candy Bar</a>
+        </div>
+      </div>
+
+      <pre><code>&lt;!-- Plantilla HTML del Menú Deslogueado --&gt;
+&lt;nav class="main-nav"&gt;
+  &lt;a routerLink="/cartelera" class="nav-btn active"&gt;Cartelera&lt;/a&gt;
+  &lt;a routerLink="/candy-bar" class="nav-btn"&gt;🍿 Candy Bar&lt;/a&gt;
+&lt;/nav&gt;</code></pre>
+    </section>
+
+    <!-- Sección 3: Grilla de Tarjetas (4 por Fila) -->
+    <section class="section-card">
+      <h2>🖼️ 3. Tarjetas de Películas (4 por Fila)</h2>
+      <p>Diseño de tarjetas ampliadas a 4 columnas con póster y superposición:</p>
+
+      <div class="preview-box">
+        <div class="demo-grid">
+          <div class="demo-card">
+            <div class="demo-card-img" style="background-image: url('https://images.unsplash.com/photo-1635805737707-575885ab0820?q=80&w=400');">
+              <span class="demo-badge">ATP</span>
+            </div>
+            <div class="demo-card-content">
+              <div class="demo-card-title">Spider-Man: Beyond</div>
+              <button class="demo-btn-action">VER FUNCIONES</button>
+            </div>
+          </div>
+          
+          <div class="demo-card">
+            <div class="demo-card-img" style="background-image: url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=400');">
+              <span class="demo-badge">ATP</span>
+            </div>
+            <div class="demo-card-content">
+              <div class="demo-card-title">Intensa-Mente 2</div>
+              <button class="demo-btn-action">VER FUNCIONES</button>
+            </div>
+          </div>
+
+          <div class="demo-card">
+            <div class="demo-card-img" style="background-image: url('https://images.unsplash.com/photo-1440404653325-ab127d49abc1?q=80&w=400');">
+              <span class="demo-badge">+16</span>
+            </div>
+            <div class="demo-card-content">
+              <div class="demo-card-title">Oppenheimer</div>
+              <button class="demo-btn-action">VER FUNCIONES</button>
+            </div>
+          </div>
+
+          <div class="demo-card">
+            <div class="demo-card-img" style="background-image: url('https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=400');">
+              <span class="demo-badge">+13</span>
+            </div>
+            <div class="demo-card-content">
+              <div class="demo-card-title">Dune: Parte Dos</div>
+              <button class="demo-btn-action">VER FUNCIONES</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <pre><code>/* Estilo CSS para Grilla de 4 Tarjetas por Fila */
+.movies-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem;
+}
+
+.movie-poster-container {
+  position: relative;
+  height: 440px; /* Tarjeta ampliada */
+}</code></pre>
+    </section>
+
+    <!-- Sección 4: Tipos de Butacas -->
+    <section class="section-card">
+      <h2>💺 4. Tipos de Butacas (RN-02, RN-03, RN-04)</h2>
+      <p>Demostración visual de los estilos de butacas según su categoría:</p>
+
+      <div class="preview-box">
+        <div class="seat-demo">
+          <span class="seat-pill seat-estandar">Estándar (Filas A-I, L-Q)</span>
+          <span class="seat-pill seat-accesible">Accesible (Filas J-K)</span>
+          <span class="seat-pill seat-vip">VIP (Filas R-T)</span>
+          <span class="seat-pill seat-ocupada">Ocupada</span>
+        </div>
+      </div>
+    </section>
+
+  </body>
+</html>
