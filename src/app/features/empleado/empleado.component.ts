@@ -36,6 +36,9 @@ export class EmpleadoComponent {
     compraId?: string;
     medioPago?: string;
     montoTotal?: number;
+    peliculaTitulo?: string;
+    salaNombre?: string;
+    horario?: string;
     entradas: { id?: string; codigoButaca: string; precio: number }[];
     cantidadEntradas: number;
     itemsCandy?: { producto: string; cantidad: number }[];

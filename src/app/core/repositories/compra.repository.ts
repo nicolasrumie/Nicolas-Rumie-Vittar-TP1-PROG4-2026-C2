@@ -350,6 +350,9 @@ export class CompraRepository {
     compraId?: string;
     medioPago?: string;
     montoTotal?: number;
+    peliculaTitulo?: string;
+    salaNombre?: string;
+    horario?: string;
     entradas: { id?: string; codigoButaca: string; precio: number }[];
     cantidadEntradas: number;
     itemsCandy?: { producto: string; cantidad: number }[];
@@ -362,45 +365,50 @@ export class CompraRepository {
     try {
       console.log(`CompraRepository: Buscando entradas en Supabase DB para código: "${cod}"`);
 
-      // 1. Consultar tabla 'compras' en Supabase DB por 'codigo_qr', 'codigo' o 'id' (UUID)
-      let queryCompra = this.supabaseService.clientInstance.from('compras').select('*');
-      if (esUuidValido(cod)) {
-        queryCompra = queryCompra.or(`id.eq.${cod},codigo_qr.eq.${cod}`);
-      } else {
-        queryCompra = queryCompra.or(`codigo_qr.eq.${cod},codigo.eq.${cod}`);
+      // 1. Consultar tabla 'compras' en Supabase DB por 'codigo_qr' o 'id' (UUID)
+      let { data: compraData } = await this.supabaseService.clientInstance
+        .from('compras')
+        .select('*')
+        .eq('codigo_qr', cod)
+        .maybeSingle();
+
+      if (!compraData && esUuidValido(cod)) {
+        const { data: compraById } = await this.supabaseService.clientInstance
+          .from('compras')
+          .select('*')
+          .eq('id', cod)
+          .maybeSingle();
+        if (compraById) compraData = compraById;
       }
 
-      const { data: compraData } = await queryCompra.maybeSingle();
-      const compraIdReal = compraData?.id;
+      const compraIdReal = compraData?.id || (esUuidValido(cod) ? cod : null);
       const codigoQr = compraData?.codigo_qr || cod;
 
-      // 2. Consultar la tabla 'entradas' en Supabase DB para traer TODAS las entradas asociadas a esa compra/código
-      let queryEntradas = this.supabaseService.clientInstance.from('entradas').select('*');
+      // 2. Consultar la tabla 'entradas' en Supabase DB para traer TODAS las entradas asociadas a esa compra por compra_id
+      let entradasData: any[] = [];
+      let errEntradas: any = null;
 
       if (compraIdReal) {
-        queryEntradas = queryEntradas.or(`compra_id.eq.${compraIdReal},codigo_butaca.eq.${cod},codigo.eq.${cod}`);
-      } else {
-        queryEntradas = queryEntradas.or(`codigo_butaca.eq.${cod},codigo.eq.${cod}`);
+        const resE = await this.supabaseService.clientInstance
+          .from('entradas')
+          .select('*')
+          .eq('compra_id', compraIdReal);
+        entradasData = resE.data || [];
+        errEntradas = resE.error;
       }
 
-      const { data: entradasData, error: errEntradas } = await queryEntradas;
-
-      if (errEntradas) {
-        console.warn('CompraRepository: Error al consultar tabla entradas:', errEntradas.message);
+      // Si no se hallaron por compra_id, intentar buscar por codigo_butaca directo (ej: J8)
+      if (entradasData.length === 0) {
+        const resEButaca = await this.supabaseService.clientInstance
+          .from('entradas')
+          .select('*')
+          .eq('codigo_butaca', cod);
+        if (resEButaca.data && resEButaca.data.length > 0) {
+          entradasData = resEButaca.data;
+        }
       }
 
-      let entradasLista: { id?: string; codigoButaca: string; precio: number }[] = [];
-
-      if (entradasData && entradasData.length > 0) {
-        entradasLista = entradasData.map((e: any) => ({
-          id: e.id,
-          codigoButaca: e.codigo_butaca || e.asiento_codigo || e.codigo || 'S/N',
-          precio: Number(e.precio || 0),
-        }));
-      }
-
-      // Si no se encontraron en DB, pero tenemos compra, o si es un código ingresado válido
-      if (!compraData && entradasLista.length === 0) {
+      if (!compraData && entradasData.length === 0) {
         return {
           valido: false,
           mensaje: `No se encontraron entradas asociadas al código "${cod}" en la base de datos.`,
@@ -409,7 +417,57 @@ export class CompraRepository {
         };
       }
 
-      // 3. Consultar ítems de Candy Bar asociados a la compra
+      // 3. Consultar la Película, Sala y Horario a partir de la función de la entrada
+      let peliculaTitulo = 'Película Lumina Cine';
+      let salaNombre = 'Sala de Proyección';
+      let horario = '';
+
+      const funcionId = entradasData[0]?.funcion_id;
+      if (funcionId) {
+        try {
+          const { data: fnData } = await this.supabaseService.clientInstance
+            .from('funciones')
+            .select('*')
+            .eq('id', funcionId)
+            .maybeSingle();
+
+          if (fnData) {
+            if (fnData.hora_inicio) {
+              const fecha = new Date(fnData.hora_inicio);
+              horario = `${fecha.toLocaleDateString('es-AR')} - ${fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs (${fnData.formato || '2D'})`;
+            }
+
+            if (fnData.pelicula_id) {
+              const { data: peliData } = await this.supabaseService.clientInstance
+                .from('peliculas')
+                .select('titulo')
+                .eq('id', fnData.pelicula_id)
+                .maybeSingle();
+              if (peliData?.titulo) peliculaTitulo = peliData.titulo;
+            }
+
+            if (fnData.sala_id) {
+              const { data: salaData } = await this.supabaseService.clientInstance
+                .from('salas')
+                .select('nombre')
+                .eq('id', fnData.sala_id)
+                .maybeSingle();
+              if (salaData?.nombre) salaNombre = salaData.nombre;
+            }
+          }
+        } catch (eFn) {
+          console.warn('CompraRepository: No se pudo obtener información adicional de la función:', eFn);
+        }
+      }
+
+      // 4. Mapear las entradas con sus butacas y precios
+      const entradasLista = entradasData.map((e: any) => ({
+        id: e.id,
+        codigoButaca: e.codigo_butaca || e.asiento_codigo || 'S/N',
+        precio: Number(e.precio || 0),
+      }));
+
+      // 5. Consultar ítems de Candy Bar asociando el UUID al Nombre Real del Producto
       let itemsCandy: { producto: string; cantidad: number }[] = [];
       if (compraIdReal) {
         try {
@@ -419,10 +477,23 @@ export class CompraRepository {
             .eq('compra_id', compraIdReal);
 
           if (candyData && candyData.length > 0) {
-            itemsCandy = candyData.map((c: any) => ({
-              producto: c.producto_id || 'Producto Candy Bar',
-              cantidad: c.cantidad || 1,
-            }));
+            for (const c of candyData) {
+              let nombreProducto = 'Producto Candy Bar';
+              if (c.producto_id) {
+                const { data: prodData } = await this.supabaseService.clientInstance
+                  .from('productos_candy')
+                  .select('nombre')
+                  .eq('id', c.producto_id)
+                  .maybeSingle();
+                if (prodData?.nombre) {
+                  nombreProducto = prodData.nombre;
+                }
+              }
+              itemsCandy.push({
+                producto: nombreProducto,
+                cantidad: c.cantidad || 1,
+              });
+            }
           }
         } catch (eC) {
           console.warn('No se pudieron consultar los ítems de candy bar:', eC);
@@ -431,11 +502,14 @@ export class CompraRepository {
 
       return {
         valido: true,
-        mensaje: `¡ENTRADA VÁLIDA! Se encontraron ${entradasLista.length || 1} entrada(s) registradas con este código.`,
+        mensaje: `¡ENTRADA VÁLIDA! Se encontraron ${entradasLista.length} entrada(s) registradas con este código.`,
         codigoQr,
         compraId: compraIdReal,
         medioPago: compraData?.medio_pago || 'Tarjeta / MercadoPago',
-        montoTotal: Number(compraData?.monto_total || (entradasLista.reduce((s, e) => s + e.precio, 0))),
+        montoTotal: Number(compraData?.monto_total || entradasLista.reduce((s, e) => s + e.precio, 0)),
+        peliculaTitulo,
+        salaNombre,
+        horario,
         entradas: entradasLista,
         cantidadEntradas: entradasLista.length,
         itemsCandy,

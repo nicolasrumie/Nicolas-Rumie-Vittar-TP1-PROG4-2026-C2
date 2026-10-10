@@ -42,6 +42,12 @@
             <p *ngIf="res.montoTotal"><strong>Monto Total:</strong> ${{ res.montoTotal | number:'1.2-2' }}</p>
           </div>
 
+          <div class="movie-info-block" *ngIf="res.peliculaTitulo">
+            <p class="movie-title">🎬 <strong>Película:</strong> {{ res.peliculaTitulo }}</p>
+            <p *ngIf="res.salaNombre">📍 <strong>Sala:</strong> {{ res.salaNombre }}</p>
+            <p *ngIf="res.horario">🕒 <strong>Horario:</strong> {{ res.horario }}</p>
+          </div>
+
           <!-- Listado de TODAS las Entradas / Butacas del mismo Código -->
           <div class="entradas-seccion" *ngIf="res.entradas && res.entradas.length > 0">
             <h4>🎟️ Entradas Asociadas ({{ res.cantidadEntradas }} asiento/s):</h4>
