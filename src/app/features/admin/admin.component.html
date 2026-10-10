@@ -2,51 +2,549 @@
   <app-header></app-header>
 
   <div class="admin-container">
+
+    <!-- BANNER DE ENCABEZADO ADMINISTRATIVO -->
     <div class="admin-header">
-      <div class="badge-admin">⚙️ PANEL DE CONTROL ADMINISTRATIVO</div>
-      <h2>Gestión Global del Sistema Lumina Cine</h2>
-      <p>Administrador activo: {{ authService.usuario()?.nombre }} {{ authService.usuario()?.apellido }}</p>
+      <div class="header-titles">
+        <span class="badge-admin">⚙️ PANEL DE CONTROL Y MÓDULO ABM</span>
+        <h2>Gestión Global e Integral — Lumina Cine</h2>
+        <p class="admin-user-info">
+          Administrador activo: <strong>{{ authService.usuario()?.nombre }} {{ authService.usuario()?.apellido
+            }}</strong>
+        </p>
+      </div>
     </div>
 
+    <!-- NOTIFICACIÓN FLOTANTE -->
+    @if (notificacion()) {
+    <div class="toast-notification" [class.toast-exito]="notificacion()?.tipo === 'exito'"
+      [class.toast-error]="notificacion()?.tipo === 'error'">
+      <span class="toast-icon">{{ notificacion()?.tipo === 'exito' ? '✅' : '⚠️' }}</span>
+      <span class="toast-text">{{ notificacion()?.texto }}</span>
+    </div>
+    }
+
+    <!-- BARRA DE MÉTRICAS EN TIEMPO REAL -->
     <div class="metrics-grid">
-      <div class="metric-card">
+      <div class="metric-card" (click)="setTab('peliculas')">
         <span class="metric-title">Películas en Cartelera</span>
-        <span class="metric-value">50</span>
-        <span class="metric-subtitle">2D, 3D, 4D y 5D Activas</span>
+        <span class="metric-value">{{ peliculaService.peliculas().length }}</span>
+        <span class="metric-subtitle">Garantía de Clasificación & Formatos</span>
       </div>
-      <div class="metric-card">
+      <div class="metric-card" (click)="setTab('candy')">
         <span class="metric-title">Productos Candy Bar</span>
-        <span class="metric-value">25</span>
-        <span class="metric-subtitle">Combos y Golosinas</span>
+        <span class="metric-value">{{ candyService.productosFiltrados().length }}</span>
+        <span class="metric-subtitle">Combos y Golosinas Activas</span>
+      </div>
+      <div class="metric-card" (click)="setTab('funciones')">
+        <span class="metric-title">Funciones Programadas</span>
+        <span class="metric-value">{{ funciones().length }}</span>
+        <span class="metric-subtitle">En {{ salas().length }} Salas de Cine</span>
       </div>
       <div class="metric-card">
-        <span class="metric-title">Salas Operativas</span>
-        <span class="metric-value">4</span>
-        <span class="metric-subtitle">Lúmina Premier & VIP</span>
-      </div>
-      <div class="metric-card">
-        <span class="metric-title">Clientes Registrados</span>
+        <span class="metric-title">Programa Fidelización (RN-08)</span>
         <span class="metric-value">1,420</span>
-        <span class="metric-subtitle">Programa de Fidelidad (RN-08)</span>
+        <span class="metric-subtitle">Clientes con Puntos & Canjes</span>
       </div>
     </div>
 
-    <div class="admin-actions-grid">
-      <div class="action-card">
-        <h3>🎬 ABM de Películas</h3>
-        <p>Alta, modificación y publicación de funciones, tráileres y clasificadores de edad (RF-04).</p>
-        <button class="btn-action">Gestionar Películas →</button>
+    <!-- PESTAÑAS DE NAVEGACIÓN Y SELECCIÓN DE SECCIÓN -->
+    <div class="admin-tabs-nav">
+      <button class="tab-btn" [class.active]="tabActiva() === 'peliculas'" (click)="setTab('peliculas')">
+        🎬 ABM de Películas ({{ peliculaService.peliculas().length }})
+      </button>
+      <button class="tab-btn" [class.active]="tabActiva() === 'candy'" (click)="setTab('candy')">
+        🍿 ABM Candy Bar ({{ candyService.productosFiltrados().length }})
+      </button>
+      <button class="tab-btn" [class.active]="tabActiva() === 'funciones'" (click)="setTab('funciones')">
+        🏛️ Programación de Funciones & Salas ({{ funciones().length }})
+      </button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: ABM DE PELÍCULAS                                               -->
+    <!-- ===================================================================== -->
+    @if (tabActiva() === 'peliculas') {
+    <div class="tab-content-panel">
+
+      <div class="panel-toolbar">
+        <div class="search-box-abm">
+          <input type="text" class="input-search-abm" placeholder="Buscar película por título o género..."
+            [ngModel]="busquedaPeliculaAbm()" (ngModelChange)="busquedaPeliculaAbm.set($event)" />
+        </div>
+        <button class="btn-crear-nuevo" (click)="abrirModalPelicula()">
+          ➕ Nueva Película
+        </button>
       </div>
-      <div class="action-card">
-        <h3>🍿 ABM de Candy Bar</h3>
-        <p>Administración de precios en ARS, stock, combos promocionales y puntos otorgados (RF-08).</p>
-        <button class="btn-action">Gestionar Confitería →</button>
+
+      <div class="table-responsive">
+        <table class="abm-table">
+          <thead>
+            <tr>
+              <th>Póster</th>
+              <th>Título</th>
+              <th>Género</th>
+              <th>Edad</th>
+              <th>Duración</th>
+              <th>Formatos</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (peli of peliculasMostradasAbm(); track peli.id) {
+            <tr>
+              <td class="col-img">
+                <img [src]="peli.posterUrl" [alt]="peli.titulo" class="poster-mini" />
+              </td>
+              <td class="col-title">
+                <strong>{{ peli.titulo }}</strong>
+              </td>
+              <td>
+                <div class="tags-group">
+                  @for (g of peli.generos || [peli.genero]; track g) {
+                    <span class="badge-tag">{{ g }}</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <span class="badge-edad" [class.atp]="peli.clasificacionEtaria === 'ATP'">
+                  {{ peli.clasificacionEtaria }}
+                </span>
+              </td>
+              <td>{{ peli.duracionMinutos | duracion }}</td>
+              <td>
+                <div class="tags-group">
+                  @for (f of peli.formatos; track f) {
+                  <span class="mini-tag">{{ f }}</span>
+                  }
+                </div>
+              </td>
+              <td>
+                <span class="badge-status" [class.preventa]="peli.esPreventa">
+                  {{ peli.esPreventa ? 'PREVENTA' : 'EN CARTELERA' }}
+                </span>
+              </td>
+              <td class="col-actions">
+                <button class="btn-tb-edit" (click)="abrirModalPelicula(peli)" title="Editar">✏️ Editar</button>
+                <button class="btn-tb-delete" (click)="eliminarPelicula(peli)" title="Eliminar">🗑️ Eliminar</button>
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="8" class="empty-table-msg">No se encontraron películas.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
       </div>
-      <div class="action-card">
-        <h3>🏛️ Programación de Salas</h3>
-        <p>Asignación de horarios, formatos de proyección y aforos de butacas (RN-03).</p>
-        <button class="btn-action">Gestionar Salas →</button>
+
+      <!-- BOTÓN VER MÁS PELÍCULAS EN ABM -->
+      @if (tieneMasPeliculasAbm()) {
+        <div class="abm-load-more-box">
+          <button class="btn-crear-nuevo btn-load-more-abm" (click)="cargarMasPeliculasAbm()">
+            Ver más películas (+8) 🎬
+          </button>
+        </div>
+      }
+
+    </div>
+    }
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: ABM CANDY BAR                                                  -->
+    <!-- ===================================================================== -->
+    @if (tabActiva() === 'candy') {
+    <div class="tab-content-panel">
+
+      <div class="panel-toolbar">
+        <div class="search-box-abm">
+          <input type="text" class="input-search-abm" placeholder="Buscar producto de confitería o combo..."
+            [ngModel]="busquedaCandyAbm()" (ngModelChange)="busquedaCandyAbm.set($event)" />
+        </div>
+        <button class="btn-crear-nuevo" (click)="abrirModalCandy()">
+          🍿 Nuevo Producto Candy
+        </button>
       </div>
+
+      <div class="table-responsive">
+        <table class="abm-table">
+          <thead>
+            <tr>
+              <th>Imagen</th>
+              <th>Producto / Combo</th>
+              <th>Categoría</th>
+              <th>Precio ARS</th>
+              <th>Puntos Otorgados (RN-08)</th>
+              <th>Disponibilidad</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of candyMostradoAbm(); track item.id) {
+            <tr>
+              <td class="col-img">
+                <img [src]="item.imagenUrl" [alt]="item.nombre" class="poster-mini" />
+              </td>
+              <td class="col-title">
+                <strong>{{ item.nombre }}</strong>
+                <p class="desc-subtext">{{ item.descripcion }}</p>
+              </td>
+              <td><span class="badge-cat">{{ item.categoria | uppercase }}</span></td>
+              <td class="price-text">{{ item.precioArs | precioArs }}</td>
+              <td><span class="badge-pts">+{{ item.puntosOtorgados }} pts</span></td>
+              <td>
+                <button class="btn-toggle-disp" [class.disp-si]="item.disponible" [class.disp-no]="!item.disponible"
+                  (click)="toggleDisponibilidadCandy(item)">
+                  {{ item.disponible ? 'DISPONIBLE' : 'AGOTADO' }}
+                </button>
+              </td>
+              <td class="col-actions">
+                <button class="btn-tb-edit" (click)="abrirModalCandy(item)">✏️ Editar</button>
+                <button class="btn-tb-delete" (click)="eliminarCandy(item)">🗑️ Eliminar</button>
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="7" class="empty-table-msg">No hay productos cargados en el Candy Bar.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- BOTÓN VER MÁS CANDY BAR EN ABM -->
+      @if (tieneMasCandyAbm()) {
+        <div class="abm-load-more-box">
+          <button class="btn-crear-nuevo btn-load-more-abm" (click)="cargarMasCandyAbm()">
+            Ver más productos (+8) 🍿
+          </button>
+        </div>
+      }
+
+    </div>
+    }
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: PROGRAMACIÓN DE SALAS Y FUNCIONES                              -->
+    <!-- ===================================================================== -->
+    @if (tabActiva() === 'funciones') {
+    <div class="tab-content-panel">
+
+      <!-- Formulario de Creación de Función -->
+      <div class="form-programacion-box">
+        <h3>📅 Programar Nueva Función de Cine</h3>
+        <div class="programacion-grid">
+
+          <div class="form-group-adm">
+            <label>PELÍCULA</label>
+            <select class="input-adm" [ngModel]="funcionForm().peliculaId"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, peliculaId: $event }))">
+              @for (peli of peliculaService.peliculas(); track peli.id) {
+              <option [value]="peli.id">{{ peli.titulo }} ({{ peli.duracionMinutos }} min)</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group-adm">
+            <label>SALA DE PROYECCIÓN</label>
+            <select class="input-adm" [ngModel]="funcionForm().salaId"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, salaId: $event }))">
+              @for (sala of salas(); track sala.id) {
+              <option [value]="sala.id">{{ sala.nombre }} (Capacidad: {{ sala.capacidad }})</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group-adm">
+            <label>FECHA Y HORA DE INICIO</label>
+            <input type="datetime-local" class="input-adm" [ngModel]="funcionForm().fechaHora"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, fechaHora: $event }))" />
+          </div>
+
+          <div class="form-group-adm">
+            <label>FORMATO PROYECCIÓN</label>
+            <select class="input-adm" [ngModel]="funcionForm().formato"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, formato: $event }))">
+              <option value="2D">2D Digital</option>
+              <option value="3D">3D RealD</option>
+              <option value="4D">4D E-Motion</option>
+              <option value="5D">5D Immersive</option>
+            </select>
+          </div>
+
+          <div class="form-group-adm">
+            <label>IDIOMA / SUBTÍTULOS</label>
+            <select class="input-adm" [ngModel]="funcionForm().idioma"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, idioma: $event }))">
+              <option value="castellano">Castellano (Doblada)</option>
+              <option value="subtitulada">Subtitulada</option>
+              <option value="original">Idioma Original</option>
+            </select>
+          </div>
+
+          <div class="form-group-adm">
+            <label>PRECIO BASE (ARS)</label>
+            <input type="number" class="input-adm" [ngModel]="funcionForm().precioBase"
+              (ngModelChange)="funcionForm.update(f => ({ ...f, precioBase: $event }))" />
+          </div>
+
+        </div>
+
+        <button class="btn-programar-fn" (click)="crearFuncion()">
+          ✨ Guardar y Programar Función
+        </button>
+      </div>
+
+      <!-- Tabla de Funciones Programadas -->
+      <h3 class="sub-section-title">Funciones Activas Programadas</h3>
+      <div class="table-responsive">
+        <table class="abm-table">
+          <thead>
+            <tr>
+              <th>Película</th>
+              <th>Sala</th>
+              <th>Fecha y Hora</th>
+              <th>Formato</th>
+              <th>Idioma</th>
+              <th>Precio ARS</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (fn of funcionesMostradasAbm(); track fn.id) {
+            <tr>
+              <td><strong>{{ fn.peliculaTitulo }}</strong></td>
+              <td><span class="badge-sala">{{ fn.salaNombre }}</span></td>
+              <td>{{ fn.fechaHora | date:'dd/MM/yyyy HH:mm' }} hs</td>
+              <td><span class="mini-tag">{{ fn.formato }}</span></td>
+              <td>{{ fn.idioma | uppercase }}</td>
+              <td class="price-text">{{ fn.precioBase | precioArs }}</td>
+              <td>
+                <button class="btn-tb-delete" (click)="eliminarFuncion(fn)">🗑️ Cancelar Función</button>
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="7" class="empty-table-msg">No hay funciones programadas activas.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- BOTÓN VER MÁS FUNCIONES EN ABM -->
+      @if (tieneMasFuncionesAbm()) {
+        <div class="abm-load-more-box">
+          <button class="btn-crear-nuevo btn-load-more-abm" (click)="cargarMasFuncionesAbm()">
+            Ver más funciones (+8) 🏛️
+          </button>
+        </div>
+      }
+
+    </div>
+    }
+
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- PIE DE PÁGINA INSTITUCIONAL (FOOTER ACADÉMICO)                         -->
+  <!-- ======================================================================= -->
+  <footer class="main-footer">
+    <div class="footer-container">
+      
+      <!-- Marca e información del sistema -->
+      <div class="footer-brand">
+        <div class="footer-logo">
+          <span class="sparkle">✦</span>
+          <strong>LÚMINA CINE</strong>
+        </div>
+        <p class="footer-desc">Módulo de Administración Global, Control de Cartelera y ABM Transaccional</p>
+      </div>
+
+      <!-- Datos Institucionales y Académicos (TP N.º 1) -->
+      <div class="footer-academic-info">
+        <p>Trabajo Práctico N.º 1 • Programación IV • División 141</p>
+        <p class="academic-names">Alumno: <strong>Nicolás Rumie Vittar</strong> • Docente: <strong>Lic. Ricardo Gastón Plazas</strong></p>
+      </div>
+
+    </div>
+  </footer>
+
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODAL FLOTANTE ABM PELÍCULAS                                              -->
+<!-- ========================================================================= -->
+@if (modalPeliculaAbierto()) {
+<div class="modal-overlay" (click)="cerrarModalPelicula()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ editandoPeliculaId() ? '✏️ Editar Película' : '🎬 Registrar Nueva Película' }}</h3>
+      <button class="btn-close-modal" (click)="cerrarModalPelicula()">✕</button>
+    </div>
+
+    <div class="modal-body">
+      @if (modalErrorPelicula()) {
+        <div class="modal-error-box">
+          ⚠️ {{ modalErrorPelicula() }}
+        </div>
+      }
+
+      <div class="form-group-adm">
+        <label>Título de la Película *</label>
+        <input type="text" class="input-adm" placeholder="Ej. Spider-Man: Beyond the Spider-Verse"
+          [ngModel]="peliculaForm().titulo" (ngModelChange)="peliculaForm.update(f => ({ ...f, titulo: $event }))" />
+      </div>
+
+      <div class="form-group-adm">
+        <label>Sinopsis Argumental *</label>
+        <textarea class="input-adm textarea-adm" rows="3" placeholder="Resumen del argumento..."
+          [ngModel]="peliculaForm().sinopsis"
+          (ngModelChange)="peliculaForm.update(f => ({ ...f, sinopsis: $event }))"></textarea>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group-adm">
+          <label>Duración (Minutos) *</label>
+          <input type="number" class="input-adm" [ngModel]="peliculaForm().duracionMinutos"
+            (ngModelChange)="peliculaForm.update(f => ({ ...f, duracionMinutos: $event }))" />
+        </div>
+
+        <div class="form-group-adm">
+          <label>Clasificación Etaria *</label>
+          <select class="input-adm" [ngModel]="peliculaForm().clasificacionEtaria"
+            (ngModelChange)="peliculaForm.update(f => ({ ...f, clasificacionEtaria: $event }))">
+            <option value="ATP">ATP (Apto Todo Público)</option>
+            <option value="+13">+13 (Mayores de 13 años)</option>
+            <option value="+16">+16 (Mayores de 16 años)</option>
+            <option value="+18">+18 (Mayores de 18 años)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Géneros Cinematográficos (Selección Múltiple) *</label>
+        <div class="chips-group">
+          @for (g of generosDisponibles; track g) {
+            <button type="button" class="chip-btn" [class.active]="esGeneroSeleccionado(g)"
+              (click)="toggleGeneroPelicula(g)">
+              {{ g }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Estado de Estreno / Preventa</label>
+        <div class="checkbox-wrapper">
+          <input type="checkbox" id="checkPreventa" [ngModel]="peliculaForm().esPreventa"
+            (ngModelChange)="peliculaForm.update(f => ({ ...f, esPreventa: $event }))" />
+          <label for="checkPreventa">Es Venta Anticipada (Preventa)</label>
+        </div>
+      </div>
+
+      <div class="form-group-adm">
+        <label>URL Póster o Imagen de Portada *</label>
+        <input type="text" class="input-adm" placeholder="https://..." [ngModel]="peliculaForm().posterUrl"
+          (ngModelChange)="peliculaForm.update(f => ({ ...f, posterUrl: $event }))" />
+      </div>
+
+      <div class="form-group-adm">
+        <label>Formatos Disponibles de Proyección</label>
+        <div class="chips-group">
+          @for (fmt of formatosDisponibles; track fmt) {
+          <button type="button" class="chip-btn" [class.active]="esFormatoSeleccionado(fmt)"
+            (click)="toggleFormatoPelicula(fmt)">
+            {{ fmt }}
+          </button>
+          }
+        </div>
+      </div>
+
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalPelicula()">Cancelar</button>
+      <button type="button" class="btn-save-modal" (click)="guardarPelicula()">💾 Guardar Película</button>
     </div>
   </div>
 </div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL FLOTANTE ABM CANDY BAR                                              -->
+<!-- ========================================================================= -->
+@if (modalCandyAbierto()) {
+<div class="modal-overlay" (click)="cerrarModalCandy()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>{{ editandoCandyId() ? '✏️ Editar Producto Candy Bar' : '🍿 Agregar Producto al Candy Bar' }}</h3>
+      <button type="button" class="btn-close-modal" (click)="cerrarModalCandy()">✕</button>
+    </div>
+
+    <div class="modal-body">
+      @if (modalErrorCandy()) {
+        <div class="modal-error-box">
+          ⚠️ {{ modalErrorCandy() }}
+        </div>
+      }
+
+      <div class="form-group-adm">
+        <label>Nombre del Producto / Combo *</label>
+        <input type="text" class="input-adm" placeholder="Ej. Combo Balde Pochoclos XL + 2 Gaseosas"
+          [ngModel]="candyForm().nombre" (ngModelChange)="candyForm.update(f => ({ ...f, nombre: $event }))" />
+      </div>
+
+      <div class="form-group-adm">
+        <label>Descripción y Contenido *</label>
+        <textarea class="input-adm textarea-adm" rows="2" placeholder="Descripción comercial..."
+          [ngModel]="candyForm().descripcion"
+          (ngModelChange)="candyForm.update(f => ({ ...f, descripcion: $event }))"></textarea>
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-group-adm">
+          <label>Precio en ARS ($) *</label>
+          <input type="number" class="input-adm" [ngModel]="candyForm().precioArs"
+            (ngModelChange)="onPrecioCandyChange($event)" />
+          <span class="desc-subtext text-danger-warning">
+            ✨ Otorga {{ candyForm().puntosOtorgados || candyForm().precioArs || 0 }} puntos (RN-08: 1 ARS = 1 punto)
+          </span>
+        </div>
+
+        <div class="form-group-adm">
+          <label>Categoría de Producto *</label>
+          <select class="input-adm" [ngModel]="candyForm().categoria"
+            (ngModelChange)="candyForm.update(f => ({ ...f, categoria: $event }))">
+            <option value="combos">Combos Exclusivos</option>
+            <option value="pochoclos">Pochoclos Gourmet</option>
+            <option value="bebidas">Bebidas y Gaseosas</option>
+            <option value="golosinas">Golosinas y Snacks</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group-adm">
+        <label>URL de Imagen del Producto *</label>
+        <input type="text" class="input-adm" placeholder="https://..." [ngModel]="candyForm().imagenUrl"
+          (ngModelChange)="candyForm.update(f => ({ ...f, imagenUrl: $event }))" />
+      </div>
+
+      <div class="form-group-adm">
+        <div class="checkbox-wrapper">
+          <input type="checkbox" id="checkDisponible" [ngModel]="candyForm().disponible"
+            (ngModelChange)="candyForm.update(f => ({ ...f, disponible: $event }))" />
+          <label for="checkDisponible">Producto Disponible para Venta</label>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalCandy()">Cancelar</button>
+      <button type="button" class="btn-save-modal" (click)="guardarCandy()">💾 Guardar Producto</button>
+    </div>
+  </div>
+</div>
+}

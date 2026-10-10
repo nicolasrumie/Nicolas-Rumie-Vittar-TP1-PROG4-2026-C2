@@ -86,6 +86,20 @@ export class AuthService {
       // 1. Buscar si existe en la tabla perfiles de Supabase DB
       let perfil = await this.usuarioRepository.obtenerPorEmail(email);
 
+      // Si es un email de acceso rápido de prueba y el perfil aún no fue creado en DB, crearlo automáticamente
+      if (!perfil) {
+        if (email === 'cliente@lumina.com') {
+          this.cargando.set(false);
+          return await this.loginDemoReal('cliente');
+        } else if (email === 'empleado@lumina.com') {
+          this.cargando.set(false);
+          return await this.loginDemoReal('empleado');
+        } else if (email === 'admin@lumina.com') {
+          this.cargando.set(false);
+          return await this.loginDemoReal('admin');
+        }
+      }
+
       // 2. Intentar autenticación en Supabase Auth
       try {
         const { data, error } = await this.supabaseService.clientInstance.auth.signInWithPassword({
@@ -231,6 +245,19 @@ export class AuthService {
     }
 
     return { exito: false, mensaje: 'Error al autenticar usuario de prueba en Supabase DB.' };
+  }
+
+  /**
+   * Actualiza los puntos de fidelidad del usuario activo en la signal reactiva local.
+   */
+  actualizarPuntosUsuarioLocal(nuevosPuntos: number): void {
+    const usr = this.usuario();
+    if (usr) {
+      this.usuario.set({
+        ...usr,
+        puntosFidelidad: nuevosPuntos,
+      });
+    }
   }
 
   /**

@@ -855,3 +855,251 @@
     text-align: center;
   }
 }
+
+/* Modal de Funciones Programadas */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: var(--bg-modal-backdrop);
+  backdrop-filter: blur(10px);
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.modal-dialog-funciones {
+  background-color: var(--bg-cinema-card);
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  border: var(--border-subtle);
+  box-shadow: var(--shadow-cinema);
+  padding: 1.8rem;
+  color: var(--text-primary);
+  position: relative;
+}
+
+.btn-close-modal {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.4rem;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 1.4rem;
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.btn-close-modal:hover {
+  color: var(--color-primary);
+}
+
+.modal-header-movie {
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 1.8rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.modal-movie-poster {
+  width: 110px;
+  height: 155px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.modal-movie-info {
+  flex: 1;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.modal-meta-tags {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.tag-badge {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.tag-duration {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.tag-preventa-active {
+  background: var(--color-gold-bg);
+  color: var(--color-gold);
+  border: 1px solid var(--color-gold);
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.modal-movie-title {
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: var(--text-primary);
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.modal-movie-synopsis {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.modal-divider {
+  border: none;
+  border-top: var(--border-subtle);
+  margin-bottom: 1.5rem;
+}
+
+.modal-section-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 0.5px;
+  margin-bottom: 1.2rem;
+  text-transform: uppercase;
+}
+
+.funciones-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.funcion-row-card {
+  background-color: rgba(255, 255, 255, 0.03);
+  border: var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.2rem 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.funcion-time-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.funcion-time-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.funcion-time-main {
+  font-size: 1.1rem;
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
+.funcion-time-end {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.tag-formato {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.tag-idioma {
+  background: var(--color-accessible-bg);
+  color: var(--color-accessible);
+  border: 1px solid rgba(14, 165, 233, 0.3);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.funcion-sub-details {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.funcion-price-action {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.funcion-price-box {
+  text-align: right;
+}
+
+.funcion-price-value {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--text-primary);
+}
+
+.funcion-preventa-discount {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--color-gold);
+}
+
+.btn-select-seats {
+  padding: 0.75rem 1.4rem;
+  background-color: #ffffff;
+  color: #0f172a;
+  border: none;
+  border-radius: var(--radius-full);
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+
+.btn-select-seats:hover {
+  background-color: var(--color-gold);
+  color: #000000;
+  transform: translateY(-1px);
+}
+
+.empty-funciones-text {
+  text-align: center;
+  padding: 2rem;
+  color: var(--text-secondary);
+}

@@ -257,6 +257,70 @@ export class UsuarioRepository {
     }
   }
 
+  /**
+   * Recarga saldo en pesos ARS en la columna 'saldo_credito' de la tabla 'perfiles' (RN-09).
+   */
+  async recargarSaldo(
+    perfilId: string,
+    saldoActual: number,
+    montoRecarga: number
+  ): Promise<{ exito: boolean; nuevoSaldo: number; mensaje?: string }> {
+    if (montoRecarga <= 0) {
+      return { exito: false, nuevoSaldo: saldoActual, mensaje: 'Monto de recarga inválido.' };
+    }
+
+    const nuevoSaldo = Number((saldoActual + montoRecarga).toFixed(2));
+
+    try {
+      const { error } = await this.supabaseService.clientInstance
+        .from('perfiles')
+        .update({ saldo_credito: nuevoSaldo })
+        .eq('id', perfilId);
+
+      if (error) {
+        console.error('UsuarioRepository: Error actualizando saldo_credito:', error);
+        return { exito: false, nuevoSaldo: saldoActual, mensaje: error.message };
+      }
+
+      return { exito: true, nuevoSaldo };
+    } catch (err: any) {
+      console.error('UsuarioRepository: Error al recargar saldo:', err);
+      return { exito: false, nuevoSaldo: saldoActual, mensaje: 'Error al actualizar saldo_credito en Supabase.' };
+    }
+  }
+
+  /**
+   * Descuenta saldo en pesos ARS de la columna 'saldo_credito' al pagar una compra (RN-09).
+   */
+  async descontarSaldo(
+    perfilId: string,
+    saldoActual: number,
+    montoDescuento: number
+  ): Promise<{ exito: boolean; nuevoSaldo: number; mensaje?: string }> {
+    if (saldoActual < montoDescuento) {
+      return { exito: false, nuevoSaldo: saldoActual, mensaje: 'Saldo en Crédito insuficiente.' };
+    }
+
+    const nuevoSaldo = Number(Math.max(0, saldoActual - montoDescuento).toFixed(2));
+
+    try {
+      const { error } = await this.supabaseService.clientInstance
+        .from('perfiles')
+        .update({ saldo_credito: nuevoSaldo })
+        .eq('id', perfilId);
+
+      if (error) {
+        console.error('UsuarioRepository: Error descontando saldo_credito:', error);
+        return { exito: false, nuevoSaldo: saldoActual, mensaje: error.message };
+      }
+
+      return { exito: true, nuevoSaldo };
+    } catch (err: any) {
+      console.error('UsuarioRepository: Error al descontar saldo:', err);
+      return { exito: false, nuevoSaldo: saldoActual };
+    }
+  }
+
   private capitalizarPalabras(texto?: string): string {
     if (!texto) return '';
     return texto
@@ -274,6 +338,8 @@ export class UsuarioRepository {
     const nombreFormateado = this.capitalizarPalabras(item.nombre) || 'Usuario';
     const apellidoFormateado = this.capitalizarPalabras(item.apellido) || 'Lumina';
 
+    const saldo = Number(item.saldo_credito ?? item.saldo_billetera ?? item.saldoBilletera ?? 0);
+
     return {
       id: item.id || item.auth_id || 'usr-temp',
       email: item.email || '',
@@ -284,7 +350,8 @@ export class UsuarioRepository {
       colorOjos: item.color_ojos || 'Marrón',
       diasVacacionesAnuales: item.dias_vacaciones_anuales ?? 14,
       rol: (item.rol ? String(item.rol).toLowerCase() : 'cliente') as UserRole,
-      saldoBilletera: Number(item.saldo_credito ?? item.saldo_billetera ?? item.saldoBilletera ?? 0),
+      saldoCredito: saldo,
+      saldoBilletera: saldo,
       puntosFidelidad: Number(item.puntos ?? item.puntos_fidelidad ?? item.puntosFidelidad ?? 0),
       avatarUrl: item.avatar_url || '',
       createdAt: item.creado_en || item.created_at || new Date().toISOString(),

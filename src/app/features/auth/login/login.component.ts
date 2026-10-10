@@ -54,17 +54,25 @@ export class LoginComponent {
   }
 
   /**
-   * Conmutador de accesos rápidos que se autentican verdaderamente contra la base de datos Supabase.
+   * Conmutador de accesos rápidos: carga las credenciales en los inputs del formulario sin iniciar sesión directamente.
    */
-  async onSeleccionarRolDemoReal(rol: UserRole): Promise<void> {
+  onSeleccionarRolDemoReal(rol: UserRole): void {
     this.errorMensaje.set(null);
-    const resultado = await this.authService.loginDemoReal(rol);
-    if (resultado.exito) {
-      this.redirigirSegunRol();
+    const emailMap: Record<string, string> = {
+      cliente: 'cliente@lumina.com',
+      empleado: 'empleado@lumina.com',
+      admin: 'admin@lumina.com',
+    };
+
+    if (emailMap[rol]) {
+      this.emailInput.set(emailMap[rol]);
+      this.passwordInput.set('Lumina123456!');
     } else {
-      this.errorMensaje.set(resultado.mensaje || 'Error al autenticar usuario de prueba en Supabase.');
+      this.emailInput.set('');
+      this.passwordInput.set('');
     }
   }
+
 
   /**
    * Redirige al usuario según el rol autenticado o la URL de retorno previa.

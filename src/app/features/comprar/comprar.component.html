@@ -1,0 +1,194 @@
+<div class="comprar-page-wrapper">
+  <!-- ENCABEZADO PRINCIPAL DE NAVEGACIÓN -->
+  <app-header></app-header>
+
+  <div class="comprar-container">
+
+    <!-- BARRA SUPERIOR DE RESUMEN Y STEPPER DE PROGRESO -->
+    <div class="checkout-header-bar">
+      <div class="movie-header-info">
+        <button class="btn-volver" (click)="volverACartelera()">← Volver</button>
+
+        <div class="movie-meta-tags">
+          <span class="badge-tag age-tag">{{ pelicula()?.clasificacionEtaria || 'ATP' }}</span>
+          <span class="badge-tag format-tag">{{ funcion()?.formato || '4D' }}</span>
+          <span class="badge-tag lang-tag">{{ funcion()?.idioma || 'Castellano' }}</span>
+          @if (pelicula()?.esPreventa) {
+            <span class="badge-tag preventa-tag">PREVENTA</span>
+          }
+        </div>
+
+        <h1 class="checkout-movie-title">{{ pelicula()?.titulo || funcion()?.peliculaTitulo }}</h1>
+
+        <p class="checkout-function-subtext">
+          {{ funcion()?.salaNombre || 'Sala 3 - 4D E-Motion Sensations' }} •
+          {{ funcion()?.fechaHora | date:'dd/MM/yyyy • HH:mm' }} hs •
+          ⏱️ {{ pelicula()?.duracionMinutos || 120 }} min
+        </p>
+      </div>
+
+      <!-- STEPPER DE COMPRA MULTIPASO -->
+      <div class="checkout-stepper">
+        <div class="step-item active">
+          <span class="step-num">1</span>
+          <span class="step-label">Butacas</span>
+        </div>
+        <div class="step-divider"></div>
+        <div class="step-item" (click)="continuarAlCandyBar()">
+          <span class="step-num">2</span>
+          <span class="step-label">Candy Bar</span>
+        </div>
+        <div class="step-divider"></div>
+        <div class="step-item">
+          <span class="step-num">3</span>
+          <span class="step-label">Pago</span>
+        </div>
+        <div class="step-divider"></div>
+        <div class="step-item">
+          <span class="step-num">4</span>
+          <span class="step-label">Entrada</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANTALLA DE PROYECCIÓN CON ILUMINACIÓN CINEMATOGRÁFICA -->
+    <div class="screen-glow-wrapper">
+      <div class="screen-glow-bar">
+        <span class="screen-text">PANTALLA DE PROYECCIÓN</span>
+      </div>
+    </div>
+
+    <!-- REFERENCIA Y LEYENDA DE TIPO DE BUTACAS -->
+    <div class="seat-legend-bar">
+      <div class="legend-item">
+        <span class="legend-box estandar"></span>
+        <span>Estándar ({{ precioBase() | precioArs }})</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-box accesible"></span>
+        <span>Accesible (Filas J y K)</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-box vip"></span>
+        <span>VIP (+ $3.000 en Filas R, S, T)</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-box seleccionada"></span>
+        <span>Seleccionada</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-box ocupada"></span>
+        <span>Ocupada</span>
+      </div>
+    </div>
+
+    <!-- GRILLA GEOMÉTRICA INTERACTIVA DE BUTACAS (RN-02, RN-03, RN-04) -->
+    <div class="seat-map-container">
+      <div class="seat-matrix">
+        @for (fila of filas(); track fila.letra) {
+          <div class="seat-row">
+            
+            <!-- Etiqueta de Fila Izquierda -->
+            <span class="row-label">{{ fila.letra }}</span>
+
+            <!-- Bloque Izquierdo (Pasillo 1) -->
+            <div class="seat-block block-left">
+              @for (seat of fila.bloqueIzquierdo; track seat.id) {
+                <button
+                  type="button"
+                  class="seat-btn"
+                  [class.tipo-accesible]="seat.tipo === 'accesible'"
+                  [class.tipo-vip]="seat.tipo === 'vip'"
+                  [class.estado-ocupada]="seat.estado === 'ocupada'"
+                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
+                  [disabled]="seat.estado === 'ocupada'"
+                  (click)="toggleButaca(seat)"
+                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                >
+                  {{ seat.numero }}
+                </button>
+              }
+            </div>
+
+            <!-- Bloque Central -->
+            <div class="seat-block block-center">
+              @for (seat of fila.bloqueCentral; track seat.id) {
+                <button
+                  type="button"
+                  class="seat-btn"
+                  [class.tipo-accesible]="seat.tipo === 'accesible'"
+                  [class.tipo-vip]="seat.tipo === 'vip'"
+                  [class.estado-ocupada]="seat.estado === 'ocupada'"
+                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
+                  [disabled]="seat.estado === 'ocupada'"
+                  (click)="toggleButaca(seat)"
+                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                >
+                  {{ seat.numero }}
+                </button>
+              }
+            </div>
+
+            <!-- Bloque Derecho (Pasillo 2) -->
+            <div class="seat-block block-right">
+              @for (seat of fila.bloqueDerecho; track seat.id) {
+                <button
+                  type="button"
+                  class="seat-btn"
+                  [class.tipo-accesible]="seat.tipo === 'accesible'"
+                  [class.tipo-vip]="seat.tipo === 'vip'"
+                  [class.estado-ocupada]="seat.estado === 'ocupada'"
+                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
+                  [disabled]="seat.estado === 'ocupada'"
+                  (click)="toggleButaca(seat)"
+                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                >
+                  {{ seat.numero }}
+                </button>
+              }
+            </div>
+
+            <!-- Etiqueta de Fila Derecha -->
+            <span class="row-label">{{ fila.letra }}</span>
+
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- BARRA INFERIOR FLOTANTE DE SELECCIÓN Y AVANCE AL PASO 2 -->
+    <div class="bottom-checkout-bar">
+      <div class="selection-summary">
+        <span class="summary-label">BUTACAS SELECCIONADAS</span>
+        @if (asientosSeleccionados().length > 0) {
+          <div class="summary-details">
+            <span class="seats-list">
+              @for (s of asientosSeleccionados(); track s.id; let isLast = $last) {
+                <strong 
+                  class="seat-code-pill"
+                  [class.tipo-accesible]="s.tipo === 'accesible'"
+                  [class.tipo-vip]="s.tipo === 'vip'">
+                  {{ s.codigo }} ({{ s.tipo | uppercase }})
+                </strong>{{ isLast ? '' : ' ' }}
+              }
+            </span>
+            <span class="seats-count-badge">({{ asientosSeleccionados().length }} {{ asientosSeleccionados().length === 1 ? 'butaca' : 'butacas' }})</span>
+            <span class="subtotal-val">{{ totalButacasArs() | precioArs }}</span>
+          </div>
+        } @else {
+          <span class="empty-selection-msg">Ninguna butaca elegida</span>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="btn-continuar-candy"
+        [disabled]="asientosSeleccionados().length === 0"
+        (click)="continuarAlCandyBar()"
+      >
+        CONTINUAR AL CANDY BAR →
+      </button>
+    </div>
+
+  </div>
+</div>

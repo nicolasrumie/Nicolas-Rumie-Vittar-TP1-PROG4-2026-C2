@@ -4,22 +4,482 @@
  * ============================================================================
  *
  * Propósito:
- * Panel de control integral para el rol Administrador (ACT-04), con métricas globales,
- * estado de salas, ABM de películas y productos de Candy Bar.
+ * Panel de control integral y ABM completo para el rol Administrador:
+ * 1. ABM de Películas (Alta, modificación, baja, géneros, formatos y clasificaciones).
+ * 2. ABM de Productos de Candy Bar (Alta, modificación, precios, disponibilidad y bajas).
+ * 3. Programación de Salas y Funciones (Horarios, formatos, asignación de salas).
  */
 
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
+import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
+import { CandyService, CandyItem } from '../../core/services/candy.service';
+import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/funcion.repository';
+import { FormatoProyeccion } from '../../core/models/database.types';
 import { HeaderComponent } from '../../shared/components/header/header.component';
+import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
+import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
+
+type TabAdmin = 'peliculas' | 'candy' | 'funciones';
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, HeaderComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    HeaderComponent,
+    PrecioArsPipe,
+    DuracionPipe,
+  ],
   templateUrl: './admin.component.html',
   styleUrl: './admin.component.css',
 })
-export class AdminComponent {
+export class AdminComponent implements OnInit {
   readonly authService = inject(AuthService);
+  readonly peliculaService = inject(PeliculaService);
+  readonly candyService = inject(CandyService);
+  private readonly funcionRepository = inject(FuncionRepository);
+
+  // Lista fuertemente tipada de formatos y géneros para el bucle del template
+  readonly formatosDisponibles: FormatoProyeccion[] = ['2D', '3D', '4D', '5D'];
+  readonly generosDisponibles: string[] = [
+    'Acción',
+    'Animación',
+    'Ciencia Ficción',
+    'Drama',
+    'Terror',
+    'Comedia',
+    'Aventura',
+    'Fantasía',
+    'Suspenso',
+  ];
+
+  // Tab Activo
+  tabActiva = signal<TabAdmin>('peliculas');
+
+  // Búsquedas en tiempo real para ABM
+  busquedaPeliculaAbm = signal<string>('');
+  busquedaCandyAbm = signal<string>('');
+
+  // Notificación flotante
+  notificacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+
+  // --- ESTADOS Y MODAL ABM PELÍCULAS ---
+  modalPeliculaAbierto = signal<boolean>(false);
+  editandoPeliculaId = signal<string | null>(null);
+  modalErrorPelicula = signal<string | null>(null);
+  peliculaForm = signal<Partial<PeliculaCompleta>>({
+    titulo: '',
+    sinopsis: '',
+    duracionMinutos: 120,
+    clasificacionEtaria: 'ATP',
+    posterUrl: '',
+    esPreventa: false,
+    genero: 'Acción',
+    generos: ['Acción'],
+    formatos: ['2D'],
+    idiomas: ['castellano'],
+  });
+
+  // --- ESTADOS Y MODAL ABM CANDY BAR ---
+  modalCandyAbierto = signal<boolean>(false);
+  editandoCandyId = signal<string | null>(null);
+  modalErrorCandy = signal<string | null>(null);
+  candyForm = signal<Partial<CandyItem>>({
+    nombre: '',
+    descripcion: '',
+    precioArs: 1500,
+    puntosOtorgados: 1500,
+    categoria: 'combos',
+    imagenUrl: '',
+    disponible: true,
+  });
+
+  // --- ESTADOS ABM FUNCIONES Y SALAS ---
+  salas = signal<Sala[]>([]);
+  funciones = signal<FuncionItem[]>([]);
+  cargandoFunciones = signal<boolean>(false);
+  funcionForm = signal<{
+    peliculaId: string;
+    salaId: string;
+    fechaHora: string;
+    formato: string;
+    idioma: string;
+    precioBase: number;
+  }>({
+    peliculaId: '',
+    salaId: '',
+    fechaHora: new Date().toISOString().slice(0, 16),
+    formato: '2D',
+    idioma: 'subtitulada',
+    precioBase: 4500,
+  });
+
+  // COMPUTED PROPERTIES Y PAGINACIÓN PROGRESIVA (8 ÍTEMS POR LOTE)
+  readonly limitePeliculasAbm = signal<number>(8);
+  readonly limiteCandyAbm = signal<number>(8);
+  readonly limiteFuncionesAbm = signal<number>(8);
+
+  readonly peliculasFiltradasAbm = computed(() => {
+    const list = this.peliculaService.peliculas();
+    const query = this.busquedaPeliculaAbm().toLowerCase().trim();
+    if (!query) return list;
+    return list.filter((p) => p.titulo.toLowerCase().includes(query) || p.genero.toLowerCase().includes(query));
+  });
+
+  readonly peliculasMostradasAbm = computed(() => {
+    return this.peliculasFiltradasAbm().slice(0, this.limitePeliculasAbm());
+  });
+
+  readonly tieneMasPeliculasAbm = computed(() => {
+    return this.limitePeliculasAbm() < this.peliculasFiltradasAbm().length;
+  });
+
+  readonly candyFiltradoAbm = computed(() => {
+    const list = this.candyService.productosFiltrados();
+    const query = this.busquedaCandyAbm().toLowerCase().trim();
+    if (!query) return list;
+    return list.filter((c) => c.nombre.toLowerCase().includes(query) || c.categoria.toLowerCase().includes(query));
+  });
+
+  readonly candyMostradoAbm = computed(() => {
+    return this.candyFiltradoAbm().slice(0, this.limiteCandyAbm());
+  });
+
+  readonly tieneMasCandyAbm = computed(() => {
+    return this.limiteCandyAbm() < this.candyFiltradoAbm().length;
+  });
+
+  readonly funcionesMostradasAbm = computed(() => {
+    return this.funciones().slice(0, this.limiteFuncionesAbm());
+  });
+
+  readonly tieneMasFuncionesAbm = computed(() => {
+    return this.limiteFuncionesAbm() < this.funciones().length;
+  });
+
+  cargarMasPeliculasAbm(): void {
+    this.limitePeliculasAbm.update((prev) => prev + 8);
+  }
+
+  cargarMasCandyAbm(): void {
+    this.limiteCandyAbm.update((prev) => prev + 8);
+  }
+
+  cargarMasFuncionesAbm(): void {
+    this.limiteFuncionesAbm.update((prev) => prev + 8);
+  }
+
+  ngOnInit(): void {
+    this.cargarDatosProgramacion();
+  }
+
+  async cargarDatosProgramacion(): Promise<void> {
+    this.cargandoFunciones.set(true);
+    const salasData = await this.funcionRepository.obtenerSalas();
+    const funcionesData = await this.funcionRepository.obtenerFunciones();
+    this.salas.set(salasData);
+    this.funciones.set(funcionesData);
+
+    if (salasData.length > 0 && !this.funcionForm().salaId) {
+      this.funcionForm.update((f) => ({ ...f, salaId: salasData[0].id }));
+    }
+    const pelis = this.peliculaService.peliculas();
+    if (pelis.length > 0 && !this.funcionForm().peliculaId) {
+      this.funcionForm.update((f) => ({ ...f, peliculaId: pelis[0].id }));
+    }
+    this.cargandoFunciones.set(false);
+  }
+
+  setTab(tab: TabAdmin): void {
+    this.tabActiva.set(tab);
+    this.notificacion.set(null);
+  }
+
+  mostrarNotificacion(tipo: 'exito' | 'error', texto: string): void {
+    this.notificacion.set({ tipo, texto });
+    setTimeout(() => {
+      this.notificacion.set(null);
+    }, 4000);
+  }
+
+  // =========================================================================
+  // 1. MÉTODOS ABM PELÍCULAS
+  // =========================================================================
+  abrirModalPelicula(pelicula?: PeliculaCompleta): void {
+    this.modalErrorPelicula.set(null);
+    if (pelicula) {
+      const gList = pelicula.generos && pelicula.generos.length > 0
+        ? [...pelicula.generos]
+        : (pelicula.genero ? pelicula.genero.split(',').map((g) => g.trim()) : ['Acción']);
+
+      this.editandoPeliculaId.set(pelicula.id);
+      this.peliculaForm.set({
+        titulo: pelicula.titulo,
+        sinopsis: pelicula.sinopsis,
+        duracionMinutos: pelicula.duracionMinutos,
+        clasificacionEtaria: pelicula.clasificacionEtaria,
+        posterUrl: pelicula.posterUrl,
+        esPreventa: pelicula.esPreventa,
+        genero: gList.join(', '),
+        generos: gList,
+        formatos: [...pelicula.formatos],
+        idiomas: [...pelicula.idiomas],
+      });
+    } else {
+      this.editandoPeliculaId.set(null);
+      this.peliculaForm.set({
+        titulo: '',
+        sinopsis: '',
+        duracionMinutos: 120,
+        clasificacionEtaria: 'ATP',
+        posterUrl: '',
+        esPreventa: false,
+        genero: 'Acción',
+        generos: ['Acción'],
+        formatos: ['2D'],
+        idiomas: ['castellano'],
+      });
+    }
+    this.modalPeliculaAbierto.set(true);
+  }
+
+  cerrarModalPelicula(): void {
+    this.modalPeliculaAbierto.set(false);
+    this.modalErrorPelicula.set(null);
+  }
+
+  async guardarPelicula(): Promise<void> {
+    this.modalErrorPelicula.set(null);
+    const f = this.peliculaForm();
+    if (!f.titulo || !f.sinopsis) {
+      this.modalErrorPelicula.set('Por favor ingresá el título y la sinopsis.');
+      return;
+    }
+
+    const payloadPeli = {
+      ...f,
+      generos: f.generos && f.generos.length > 0 ? f.generos : ['Acción'],
+      genero: f.generos && f.generos.length > 0 ? f.generos.join(', ') : 'Acción',
+    };
+
+    const editId = this.editandoPeliculaId();
+    if (editId) {
+      const res = await this.peliculaService.actualizarPelicula(editId, payloadPeli);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Película "${f.titulo}" actualizada exitosamente.`);
+        this.cerrarModalPelicula();
+      } else {
+        this.modalErrorPelicula.set(res.mensaje || 'Error al actualizar película en la base de datos.');
+      }
+    } else {
+      const res = await this.peliculaService.crearPelicula(payloadPeli);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Película "${f.titulo}" creada e insertada en la base de datos.`);
+        this.cerrarModalPelicula();
+      } else {
+        this.modalErrorPelicula.set(res.mensaje || 'Error al crear la película en Supabase.');
+      }
+    }
+  }
+
+  async eliminarPelicula(pelicula: PeliculaCompleta): Promise<void> {
+    if (!confirm(`¿Estás seguro de eliminar la película "${pelicula.titulo}"?`)) return;
+
+    const res = await this.peliculaService.eliminarPelicula(pelicula.id);
+    if (res.exito) {
+      this.mostrarNotificacion('exito', `Película "${pelicula.titulo}" eliminada.`);
+    } else {
+      this.mostrarNotificacion('error', res.mensaje || 'Error al eliminar película.');
+    }
+  }
+
+  esFormatoSeleccionado(fmt: FormatoProyeccion): boolean {
+    const actuales = this.peliculaForm().formatos || [];
+    return actuales.includes(fmt);
+  }
+
+  toggleFormatoPelicula(fmt: FormatoProyeccion): void {
+    const actuales = this.peliculaForm().formatos || [];
+    if (actuales.includes(fmt)) {
+      this.peliculaForm.update((f) => ({ ...f, formatos: actuales.filter((x) => x !== fmt) }));
+    } else {
+      this.peliculaForm.update((f) => ({ ...f, formatos: [...actuales, fmt] }));
+    }
+  }
+
+  esGeneroSeleccionado(g: string): boolean {
+    const actuales = this.peliculaForm().generos || [];
+    return actuales.includes(g);
+  }
+
+  toggleGeneroPelicula(g: string): void {
+    const actuales = this.peliculaForm().generos || [];
+    let nuevos: string[];
+    if (actuales.includes(g)) {
+      nuevos = actuales.filter((x) => x !== g);
+      if (nuevos.length === 0) nuevos = ['Acción'];
+    } else {
+      nuevos = [...actuales, g];
+    }
+    this.peliculaForm.update((f) => ({
+      ...f,
+      generos: nuevos,
+      genero: nuevos.join(', '),
+    }));
+  }
+
+  // =========================================================================
+  // 2. MÉTODOS ABM CANDY BAR
+  // =========================================================================
+  abrirModalCandy(item?: CandyItem): void {
+    this.modalErrorCandy.set(null);
+    if (item) {
+      this.editandoCandyId.set(item.id);
+      this.candyForm.set({
+        nombre: item.nombre,
+        descripcion: item.descripcion,
+        precioArs: item.precioArs,
+        puntosOtorgados: item.precioArs, // 1 ARS = 1 Punto (RN-08)
+        categoria: item.categoria,
+        imagenUrl: item.imagenUrl,
+        disponible: item.disponible,
+      });
+    } else {
+      this.editandoCandyId.set(null);
+      this.candyForm.set({
+        nombre: '',
+        descripcion: '',
+        precioArs: 1500,
+        puntosOtorgados: 1500, // 1 ARS = 1 Punto (RN-08)
+        categoria: 'combos',
+        imagenUrl: '',
+        disponible: true,
+      });
+    }
+    this.modalCandyAbierto.set(true);
+  }
+
+  onPrecioCandyChange(precio: any): void {
+    const p = Number(precio || 0);
+    this.candyForm.update((f) => ({
+      ...f,
+      precioArs: p,
+      puntosOtorgados: p, // RN-08: 1 ARS = 1 punto
+    }));
+  }
+
+  cerrarModalCandy(): void {
+    this.modalCandyAbierto.set(false);
+    this.modalErrorCandy.set(null);
+  }
+
+  async guardarCandy(): Promise<void> {
+    this.modalErrorCandy.set(null);
+    const f = this.candyForm();
+    if (!f.nombre || !f.precioArs) {
+      this.modalErrorCandy.set('Ingresá el nombre y el precio del producto.');
+      return;
+    }
+
+    const payloadCandy = {
+      ...f,
+      precioArs: Number(f.precioArs),
+      puntosOtorgados: Number(f.precioArs), // Garantiza 1 ARS = 1 punto al guardar
+    };
+
+    const editId = this.editandoCandyId();
+    if (editId) {
+      const res = await this.candyService.actualizarProducto(editId, payloadCandy);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Producto "${f.nombre}" actualizado en Supabase DB.`);
+        this.cerrarModalCandy();
+      } else {
+        this.modalErrorCandy.set(res.mensaje || 'Error al actualizar producto en Supabase DB.');
+      }
+    } else {
+      const res = await this.candyService.crearProducto(payloadCandy);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Producto "${f.nombre}" agregado al Candy Bar en Supabase DB.`);
+        this.cerrarModalCandy();
+      } else {
+        this.modalErrorCandy.set(res.mensaje || 'Error al crear producto en Supabase DB.');
+      }
+    }
+  }
+
+  async toggleDisponibilidadCandy(item: CandyItem): Promise<void> {
+    const res = await this.candyService.actualizarProducto(item.id, { disponible: !item.disponible });
+    if (res.exito) {
+      this.mostrarNotificacion('exito', `Estado de disponibilidad de "${item.nombre}" modificado.`);
+    } else {
+      this.mostrarNotificacion('error', res.mensaje || 'No se pudo cambiar la disponibilidad.');
+    }
+  }
+
+  async eliminarCandy(item: CandyItem): Promise<void> {
+    if (!confirm(`¿Eliminar producto "${item.nombre}" del Candy Bar?`)) return;
+
+    const res = await this.candyService.eliminarProducto(item.id);
+    if (res.exito) {
+      this.mostrarNotificacion('exito', `Producto "${item.nombre}" eliminado.`);
+    } else {
+      this.mostrarNotificacion('error', res.mensaje || 'Error al eliminar producto.');
+    }
+  }
+
+  // =========================================================================
+  // 3. MÉTODOS PROGRAMACIÓN DE SALAS Y FUNCIONES
+  // =========================================================================
+  async crearFuncion(): Promise<void> {
+    let f = this.funcionForm();
+
+    // Auto-asignar película o sala si faltan en el estado del formulario
+    const pelis = this.peliculaService.peliculas();
+    const salasData = this.salas();
+
+    if (!f.peliculaId && pelis.length > 0) {
+      f.peliculaId = pelis[0].id;
+    }
+    if (!f.salaId && salasData.length > 0) {
+      f.salaId = salasData[0].id;
+    }
+
+    if (!f.peliculaId || !f.salaId || !f.fechaHora) {
+      this.mostrarNotificacion('error', 'Seleccioná la película, la sala y la fecha/hora.');
+      return;
+    }
+
+    const peliculaSel = pelis.find((p) => p.id === f.peliculaId);
+    const salaSel = salasData.find((s) => s.id === f.salaId);
+    const duracionMinutos = peliculaSel?.duracionMinutos || 120;
+
+    const res = await this.funcionRepository.crearFuncion({
+      ...f,
+      peliculaTitulo: peliculaSel?.titulo,
+      salaNombre: salaSel?.nombre,
+      duracionMinutos,
+    });
+    if (res.exito) {
+      this.mostrarNotificacion('exito', '¡Función programada exitosamente en la sala!');
+      await this.cargarDatosProgramacion();
+    } else {
+      this.mostrarNotificacion('error', res.mensaje || 'Error al registrar la función en Supabase DB.');
+    }
+  }
+
+  async eliminarFuncion(fn: FuncionItem): Promise<void> {
+    if (!confirm(`¿Cancelar función de "${fn.peliculaTitulo}" en ${fn.salaNombre}?`)) return;
+
+    const res = await this.funcionRepository.eliminarFuncion(fn.id);
+    if (res.exito) {
+      this.mostrarNotificacion('exito', 'Función eliminada.');
+      await this.cargarDatosProgramacion();
+    } else {
+      this.mostrarNotificacion('error', res.mensaje || 'No se pudo eliminar la función.');
+    }
+  }
 }

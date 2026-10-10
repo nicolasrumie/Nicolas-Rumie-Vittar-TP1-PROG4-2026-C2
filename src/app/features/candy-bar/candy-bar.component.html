@@ -30,6 +30,15 @@
     </div>
   </section>
 
+  <!-- NOTIFICACIÓN DE PAGO / RESERVA -->
+  @if (notificacionPago()) {
+    <div class="notif-pago-banner"
+      [class.notif-pago-exito]="notificacionPago()?.tipo === 'exito'"
+      [class.notif-pago-info]="notificacionPago()?.tipo !== 'exito'">
+      {{ notificacionPago()?.texto }}
+    </div>
+  }
+
   <!-- ======================================================================= -->
   <!-- 3. GALERÍA DE PRODUCTOS Y FILTROS POR CATEGORÍA                         -->
   <!-- ======================================================================= -->
@@ -158,21 +167,127 @@
             }
           </div>
 
-          <!-- Totalizadores e Indicador de Fidelidad (RN-08) -->
+          <!-- Totalizadores, Descuentos e Indicador de Fidelidad (RN-08) -->
           <div class="summary-totals">
+            @if (compraService.subtotalButacasArs() > 0) {
+              <div class="total-row">
+                <span>🎟️ Entradas ({{ compraService.butacasSeleccionadas().length }} butacas):</span>
+                <strong>{{ compraService.subtotalButacasArs() | precioArs }}</strong>
+              </div>
+            }
+
+            @if (candyService.totalCarritoArs() > 0) {
+              <div class="total-row">
+                <span>🍿 Candy Bar:</span>
+                <strong>{{ candyService.totalCarritoArs() | precioArs }}</strong>
+              </div>
+            }
+
+            <!-- SECCIÓN CÓDIGO DE DESCUENTO Y CUPONES -->
+            <div class="cupon-section-box">
+              <label class="cupon-label">
+                🎟️ Cupón / Código de Descuento
+              </label>
+
+              @if (compraService.cuponAplicado()) {
+                <div class="cupon-applied-box">
+                  <div>
+                    <strong class="cupon-code-text">{{ compraService.cuponAplicado()?.codigo }}</strong>
+                    <small class="cupon-desc-text">{{ compraService.cuponAplicado()?.descripcion }}</small>
+                  </div>
+                  <button (click)="onRemoverCupon()" class="btn-remove-cupon">✕</button>
+                </div>
+              } @else {
+                <div class="cupon-input-group">
+                  <input 
+                    type="text" 
+                    [(ngModel)]="codigoCuponInput" 
+                    placeholder="Ej. LUMINA10, VIP50" 
+                    class="cupon-input-field"
+                  />
+                  <button (click)="onAplicarCupon()" class="btn-aplicar-cupon">
+                    Aplicar
+                  </button>
+                </div>
+              }
+
+              @if (compraService.cuponMensaje()) {
+                <small class="cupon-msg-text" [style.color]="compraService.cuponMensaje()?.tipo === 'exito' ? 'var(--color-success)' : 'var(--color-danger)'">
+                  {{ compraService.cuponMensaje()?.texto }}
+                </small>
+              }
+            </div>
+
+            <!-- SECCIÓN CANJE DE PUNTOS DE FIDELIDAD -->
+            @if (authService.estaAutenticado() && authService.usuario()?.puntosFidelidad! > 0) {
+              <div class="points-canje-box">
+                <div class="points-canje-top">
+                  <span class="points-canje-title">
+                    ✨ Canjear Puntos acumulados
+                  </span>
+                  <small class="points-canje-disp">
+                    Máx pedido: {{ compraService.maxPuntosCanjeables() | number }} pts
+                  </small>
+                </div>
+
+                <div class="points-range-row">
+                  <input 
+                    type="range" 
+                    min="0" 
+                    [max]="compraService.maxPuntosCanjeables()" 
+                    [value]="compraService.puntosUsados()" 
+                    (input)="onPuntosUsadosChange($event)"
+                    class="points-range-input" 
+                  />
+                  <span class="points-range-val">
+                    {{ compraService.puntosUsados() | number }} pts
+                  </span>
+                </div>
+
+                <div class="points-canje-bottom">
+                  <small class="points-discount-info">
+                    Descuento: <strong class="text-gold">-{{ compraService.montoDescuentoPuntos() | precioArs }}</strong>
+                  </small>
+                  <button 
+                    type="button" 
+                    (click)="compraService.setPuntosUsados(compraService.maxPuntosCanjeables())" 
+                    class="btn-cubrir-100">
+                    Cubrir 100%
+                  </button>
+                </div>
+              </div>
+            }
+
+            <!-- DESGLOSE DE DESCUENTOS Y TOTAL -->
+            @if (compraService.montoDescuentoCupon() > 0) {
+              <div class="total-row total-row-success">
+                <span>Descuento por Cupón ({{ compraService.cuponAplicado()?.codigo }}):</span>
+                <strong>-{{ compraService.montoDescuentoCupon() | precioArs }}</strong>
+              </div>
+            }
+
+            @if (compraService.montoDescuentoPuntos() > 0) {
+              <div class="total-row total-row-gold">
+                <span>Descuento por Canje de Puntos:</span>
+                <strong>-{{ compraService.montoDescuentoPuntos() | precioArs }}</strong>
+              </div>
+            }
+
             <div class="total-row points-row">
               <span>Puntos a Acumular (RN-08):</span>
-              <strong class="points-val">+{{ candyService.totalPuntosAcumulados() | number }} pts</strong>
+              <strong class="points-val">
+                +{{ (authService.estaAutenticado() ? compraService.totalPuntosFidelidad() : 0) | number }} pts
+              </strong>
             </div>
 
             <div class="total-row final-total-row">
-              <span>Monto Total:</span>
-              <strong class="total-val">{{ candyService.totalCarritoArs() | precioArs }}</strong>
+              <span>Monto Final:</span>
+              <strong class="total-val">{{ compraService.totalCompraArs() | precioArs }}</strong>
             </div>
 
-            <a routerLink="/auth/login" class="btn-checkout">
-              Proceder al Pago / Reserva →
-            </a>
+            <button type="button" class="btn-checkout" (click)="onProcederPago()" [disabled]="compraService.totalCompraArs() === 0 && compraService.subtotalSinDescuentoArs() === 0">
+              Finalizar y Pagar Compra →
+            </button>
           </div>
         } @else {
           <!-- Estado Carrito Vacío -->
@@ -181,6 +296,22 @@
             <p>Tu carrito de confitería está vacío.</p>
             <small>¡Elegí tus combos o pochoclos favoritos!</small>
           </div>
+
+          @if (compraService.subtotalButacasArs() > 0) {
+            <div class="summary-totals summary-totals-top">
+              <div class="total-row">
+                <span>🎟️ Entradas ({{ compraService.butacasSeleccionadas().length }} butacas):</span>
+                <strong>{{ compraService.subtotalButacasArs() | precioArs }}</strong>
+              </div>
+              <div class="total-row final-total-row">
+                <span>Monto Total:</span>
+                <strong class="total-val">{{ compraService.totalCompraArs() | precioArs }}</strong>
+              </div>
+              <button type="button" class="btn-checkout" (click)="onProcederPago()">
+                Proceder al Pago de Entradas →
+              </button>
+            </div>
+          }
         }
       </aside>
 
@@ -209,3 +340,273 @@
   </footer>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL DE CONFIRMACIÓN DE COMPRA (PASO FINAL ANTES DEL PAGO)               -->
+<!-- ========================================================================= -->
+@if (compraService.modalConfirmacionAbierto()) {
+<div class="modal-overlay" (click)="compraService.cerrarModalConfirmacion()">
+  <div class="modal-dialog-confirmacion" (click)="$event.stopPropagation()">
+    
+    <!-- Botón Cerrar -->
+    <button class="btn-close-modal-x" (click)="compraService.cerrarModalConfirmacion()">✕</button>
+
+    <!-- Encabezado Modal -->
+    <div class="modal-header-box">
+      <span class="badge-step-final">
+        PASO FINAL • RESUMEN TRANSACIONAL
+      </span>
+      <h2 class="modal-title-main">
+        CONFIRMACIÓN DE COMPRA
+      </h2>
+      <p class="modal-subtext-main">Revisá los detalles de tus entradas, confitería y beneficios aplicados antes de realizar la transacción.</p>
+    </div>
+
+    <hr class="modal-divider" />
+
+    <!-- 1. DETALLE DE LA FUNCIÓN Y PELÍCULA -->
+    @if (compraService.funcionActiva()) {
+      <div class="modal-movie-card">
+        <img [src]="compraService.peliculaActiva()?.posterUrl" class="modal-movie-poster" />
+        <div>
+          <h3 class="modal-movie-title">{{ compraService.peliculaActiva()?.titulo || compraService.funcionActiva()?.peliculaTitulo }}</h3>
+          <p class="modal-movie-meta">
+            📍 {{ compraService.funcionActiva()?.salaNombre }} • {{ compraService.funcionActiva()?.formato }} • {{ compraService.funcionActiva()?.idioma | uppercase }}
+          </p>
+          <span class="modal-movie-time">
+            ⏰ {{ compraService.funcionActiva()?.fechaHora | date:'EEEE dd/MM/yyyy HH:mm' }} hs
+          </span>
+        </div>
+      </div>
+    }
+
+    <!-- 2. DETALLE DE BUTACAS SELECCIONADAS -->
+    @if (compraService.butacasSeleccionadas().length > 0) {
+      <div class="summary-totals">
+        <h4 class="modal-section-h4">
+          BUTACAS RESERVADAS ({{ compraService.butacasSeleccionadas().length }} entradas)
+        </h4>
+        <div class="modal-seats-container">
+          @for (b of compraService.butacasSeleccionadas(); track b.codigo) {
+            <span 
+              class="seat-pill-tag"
+              [class.seat-pill-estandar]="!b.tipo || b.tipo === 'estandar'"
+              [class.seat-pill-accesible]="b.tipo === 'accesible'"
+              [class.seat-pill-vip]="b.tipo === 'vip'">
+              Fila {{ b.fila }} - Asiento {{ b.numero }} ({{ b.codigo }}) • {{ (b.tipo || 'estandar') | uppercase }} (${{ b.precio | number }})
+            </span>
+          }
+        </div>
+        <div class="modal-subtotal-row">
+          <span>Subtotal Entradas:</span>
+          <strong>{{ compraService.subtotalButacasArs() | precioArs }}</strong>
+        </div>
+      </div>
+    }
+
+    <!-- 3. DETALLE CANDY BAR -->
+    @if (candyService.carrito().length > 0) {
+      <div class="modal-candy-box">
+        <h4 class="modal-section-h4">
+          ARTÍCULOS DE CONFITERÍA CANDY BAR
+        </h4>
+        @for (item of candyService.carrito(); track item.producto.id) {
+          <div class="modal-candy-item-row">
+            <span>{{ item.cantidad }}x {{ item.producto.nombre }}</span>
+            <span>{{ (item.producto.precioArs * item.cantidad) | precioArs }}</span>
+          </div>
+        }
+        <div class="modal-candy-subtotal-row">
+          <span>Subtotal Candy Bar:</span>
+          <strong>{{ candyService.totalCarritoArs() | precioArs }}</strong>
+        </div>
+      </div>
+    }
+
+    <!-- 4. PUNTOS Y DESCUENTOS APLICADOS -->
+    <div class="modal-discounts-card">
+      <div class="discount-line-client">
+        <span class="client-label">Cliente Asociado:</span>
+        <strong class="client-name">
+          {{ authService.estaAutenticado() ? authService.usuario()?.nombre + ' ' + authService.usuario()?.apellido : '👤 Cliente Anónimo (Invitado)' }}
+        </strong>
+      </div>
+
+      @if (compraService.cuponAplicado()) {
+        <div class="discount-line-cupon">
+          <span>Descuento Cupón ({{ compraService.cuponAplicado()?.codigo }}):</span>
+          <strong>-{{ compraService.montoDescuentoCupon() | precioArs }}</strong>
+        </div>
+      }
+
+      @if (compraService.puntosUsados() > 0) {
+        <div class="discount-line-puntos">
+          <span>Descuento por Canje de Puntos ({{ compraService.puntosUsados() | number }} pts):</span>
+          <strong>-{{ compraService.montoDescuentoPuntos() | precioArs }}</strong>
+        </div>
+      }
+
+      <div class="discount-line-puntos-favor">
+        <span class="puntos-favor-label">Puntos Acreditados a favor (RN-08):</span>
+        <strong class="puntos-favor-val">
+          +{{ (authService.estaAutenticado() ? compraService.totalPuntosFidelidad() : 0) | number }} pts
+        </strong>
+      </div>
+    </div>
+
+    <!-- 5. SECCIÓN SELECCIÓN DE MEDIO DE PAGO -->
+    <div class="payment-method-box">
+      <label class="payment-label-title">
+        💳 Seleccionar Medio de Pago:
+      </label>
+      <div class="payment-options-group">
+        <button 
+          type="button" 
+          (click)="compraService.medioPagoSeleccionado.set('tarjeta')" 
+          class="payment-btn"
+          [class.payment-btn-tarjeta-active]="compraService.medioPagoSeleccionado() === 'tarjeta'"
+          [class.payment-btn-inactive]="compraService.medioPagoSeleccionado() !== 'tarjeta'">
+          💳 MercadoPago / Tarjeta
+        </button>
+
+        @if (authService.estaAutenticado()) {
+          <button 
+            type="button" 
+            (click)="compraService.medioPagoSeleccionado.set('billetera')" 
+            class="payment-btn"
+            [class.payment-btn-billetera-active]="compraService.medioPagoSeleccionado() === 'billetera'"
+            [class.payment-btn-inactive]="compraService.medioPagoSeleccionado() !== 'billetera'">
+            👛 Billetera Virtual ({{ ((authService.usuario()?.saldoCredito ?? authService.usuario()?.saldoBilletera) || 0) | precioArs }})
+          </button>
+        }
+      </div>
+      @if (compraService.medioPagoSeleccionado() === 'billetera' && ((authService.usuario()?.saldoCredito ?? authService.usuario()?.saldoBilletera) || 0) < compraService.totalCompraArs()) {
+        <small class="payment-error-text">
+          ⚠️ Saldo insuficiente en Billetera Virtual ({{ ((authService.usuario()?.saldoCredito ?? authService.usuario()?.saldoBilletera) || 0) | precioArs }}) para abonar {{ compraService.totalCompraArs() | precioArs }}. Podés recargar saldo en tu Perfil o pagar con Tarjeta.
+        </small>
+      }
+    </div>
+
+    <!-- 6. MONTO TOTAL Y BOTONES -->
+    <div class="modal-total-bar">
+      <span class="total-to-pay-label">MONTO TOTAL A PAGAR:</span>
+      <span class="total-to-pay-val">{{ compraService.totalCompraArs() | precioArs }}</span>
+    </div>
+
+    <div class="modal-actions-bar">
+      <button (click)="compraService.cerrarModalConfirmacion()" class="btn-modal-back">
+        Modificar / Volver
+      </button>
+
+      <button 
+        (click)="onConfirmarCompraFinal()" 
+        [disabled]="compraService.procesandoPago() || (compraService.medioPagoSeleccionado() === 'billetera' && ((authService.usuario()?.saldoCredito ?? authService.usuario()?.saldoBilletera) || 0) < compraService.totalCompraArs())" 
+        class="btn-modal-confirm"
+        [style.opacity]="(compraService.medioPagoSeleccionado() === 'billetera' && ((authService.usuario()?.saldoCredito ?? authService.usuario()?.saldoBilletera) || 0) < compraService.totalCompraArs()) ? '0.5' : '1'">
+        {{ compraService.procesandoPago() ? 'PROCESANDO TRANSACCIÓN...' : 'CONFIRMAR Y PAGAR →' }}
+      </button>
+    </div>
+
+  </div>
+</div>
+}
+
+<!-- ========================================================================= -->
+<!-- OVERLAY DE COMPRA EXITOSA Y COMPROBANTE UNIFICADO QR                      -->
+<!-- ========================================================================= -->
+@if (compraService.resumenCompraExitosa()) {
+<div class="modal-overlay">
+  <div class="receipt-card">
+    
+    <div class="receipt-icon-check">
+      ✓
+    </div>
+
+    <span class="receipt-status-badge">
+      TRANSACCIÓN CONFIRMADA Y ASENTADA
+    </span>
+
+    <h2 class="receipt-title">
+      ¡COMPRA EFECTUADA CON ÉXITO!
+    </h2>
+    <p class="receipt-subtitle">
+      Las butacas han sido marcadas como reservadas (rojo) para esta función.
+    </p>
+
+    <!-- CÓDIGO QR UNIFICADO -->
+    <div class="receipt-qr-box">
+      <!-- SVG QR Simulado -->
+      <svg width="140" height="140" viewBox="0 0 100 100" fill="#0f172a">
+        <rect x="0" y="0" width="30" height="30" />
+        <rect x="5" y="5" width="20" height="20" fill="#fff" />
+        <rect x="10" y="10" width="10" height="10" />
+        <rect x="70" y="0" width="30" height="30" />
+        <rect x="75" y="5" width="20" height="20" fill="#fff" />
+        <rect x="80" y="10" width="10" height="10" />
+        <rect x="0" y="70" width="30" height="30" />
+        <rect x="5" y="75" width="20" height="20" fill="#fff" />
+        <rect x="10" y="80" width="10" height="10" />
+        <rect x="40" y="10" width="15" height="15" />
+        <rect x="45" y="35" width="20" height="20" />
+        <rect x="70" y="50" width="25" height="25" />
+        <rect x="35" y="70" width="20" height="20" />
+      </svg>
+      <span class="receipt-qr-code-text">
+        {{ compraService.resumenCompraExitosa()?.codigoQr }}
+      </span>
+    </div>
+
+    <!-- DETALLES DEL COMPROBANTE -->
+    <div class="receipt-details-list">
+      <div class="receipt-detail-item">
+        <span class="receipt-item-label">Película:</span>
+        <strong class="receipt-item-val">{{ compraService.resumenCompraExitosa()?.peliculaTitulo }}</strong>
+      </div>
+      <div class="receipt-detail-item">
+        <span class="receipt-item-label">Sala y Función:</span>
+        <strong class="receipt-item-val">{{ compraService.resumenCompraExitosa()?.salaNombre }}</strong>
+      </div>
+      <div class="receipt-detail-item">
+        <span class="receipt-item-label">Butacas Reservadas:</span>
+        <strong class="receipt-item-val-highlight">{{ compraService.resumenCompraExitosa()?.butacasCodigos?.join(', ') || 'N/A' }}</strong>
+      </div>
+
+      <div class="receipt-detail-item receipt-divider-item">
+        <span class="receipt-item-label">Subtotal Original:</span>
+        <strong class="receipt-item-val">{{ compraService.resumenCompraExitosa()?.subtotalSinDescuento | precioArs }}</strong>
+      </div>
+
+      @if (compraService.resumenCompraExitosa()?.cuponCodigo) {
+        <div class="receipt-detail-item total-row-success">
+          <span>Cupón Descuento ({{ compraService.resumenCompraExitosa()?.cuponCodigo }}):</span>
+          <strong>-{{ compraService.resumenCompraExitosa()?.montoDescuentoCupon | precioArs }}</strong>
+        </div>
+      }
+
+      @if (compraService.resumenCompraExitosa()?.puntosUsados! > 0) {
+        <div class="receipt-detail-item total-row-gold">
+          <span>Canje Puntos Fidelidad ({{ compraService.resumenCompraExitosa()?.puntosUsados }} pts):</span>
+          <strong>-{{ compraService.resumenCompraExitosa()?.montoDescuentoPuntos | precioArs }}</strong>
+        </div>
+      }
+
+      <div class="receipt-detail-item receipt-divider-item">
+        <span class="receipt-item-label">Monto Total Abonado:</span>
+        <strong class="receipt-item-val-highlight">{{ compraService.resumenCompraExitosa()?.montoTotal | precioArs }}</strong>
+      </div>
+
+      <div class="receipt-detail-item receipt-divider-item">
+        <span class="puntos-favor-label">Puntos Acreditados a Favor:</span>
+        <strong class="puntos-favor-label">+{{ compraService.resumenCompraExitosa()?.puntosAcreditados | number }} pts</strong>
+      </div>
+    </div>
+
+    <button (click)="volverACartelera()" class="btn-receipt-finish">
+      VOLVER A LA CARTELERA PRINCIPAL →
+    </button>
+
+  </div>
+</div>
+}
+
+

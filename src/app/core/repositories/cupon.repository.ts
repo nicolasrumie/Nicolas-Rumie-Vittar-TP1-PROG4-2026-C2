@@ -28,18 +28,17 @@ export class CuponRepository {
   constructor(private supabaseService: SupabaseService) {}
 
   /**
-   * Consulta los cupones y beneficios disponibles desde la tabla 'cupones' en Supabase.
+   * Consulta los cupones y beneficios disponibles directamente desde la tabla 'cupones' en Supabase DB.
    */
   async obtenerTodos(): Promise<CuponBeneficio[]> {
     try {
       const { data, error } = await this.supabaseService.clientInstance
         .from('cupones')
-        .select('*')
-        .eq('activo', true);
+        .select('*');
 
       if (error || !data || data.length === 0) {
         if (error) {
-          console.warn('CuponRepository: Error al consultar cupones en Supabase:', error.message);
+          console.warn('CuponRepository: Error al consultar cupones en Supabase DB:', error.message);
         }
         return [];
       }
@@ -47,15 +46,16 @@ export class CuponRepository {
       return data.map((item: any) => ({
         id: item.id,
         codigo: item.codigo || 'CUPON',
-        descripcion: item.descripcion || item.nombre || `Descuento ${item.porcentaje_descuento}%`,
+        descripcion: item.descripcion || item.nombre || `Descuento ${item.porcentaje_descuento || 0}%`,
         puntosRequeridos: Number(item.puntos_requeridos ?? item.puntosRequeridos ?? 0),
         porcentajeDescuento: Number(item.porcentaje_descuento ?? 0),
         montoMinimo: Number(item.monto_minimo ?? 0),
         activo: item.activo ?? true,
       }));
     } catch (err) {
-      console.error('CuponRepository: Excepción en acceso a base de datos:', err);
+      console.error('CuponRepository: Excepción en acceso a la base de datos Supabase:', err);
       return [];
     }
   }
 }
+

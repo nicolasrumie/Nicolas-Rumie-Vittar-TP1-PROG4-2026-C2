@@ -14,7 +14,6 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../../core/services/auth.service';
 import { UsuarioRepository, HistorialPuntoItem } from '../../../core/repositories/usuario.repository';
-import { CuponRepository, CuponBeneficio } from '../../../core/repositories/cupon.repository';
 import { PrecioArsPipe } from '../../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
 
@@ -28,27 +27,13 @@ import { HeaderComponent } from '../../../shared/components/header/header.compon
 export class PerfilComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly usuarioRepository = inject(UsuarioRepository);
-  private readonly cuponRepository = inject(CuponRepository);
 
   historialPuntos = signal<HistorialPuntoItem[]>([]);
-  beneficios = signal<CuponBeneficio[]>([]);
   cargandoHistorial = signal<boolean>(false);
-  cargandoBeneficios = signal<boolean>(false);
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
   ngOnInit(): void {
-    this.cargarBeneficios();
     this.cargarHistorial();
-  }
-
-  /**
-   * Carga los beneficios canjeables desde la tabla 'cupones' en Supabase DB.
-   */
-  async cargarBeneficios(): Promise<void> {
-    this.cargandoBeneficios.set(true);
-    const cuponesDB = await this.cuponRepository.obtenerTodos();
-    this.beneficios.set(cuponesDB);
-    this.cargandoBeneficios.set(false);
   }
 
   /**
@@ -65,47 +50,27 @@ export class PerfilComponent implements OnInit {
   }
 
   /**
-   * Ejecuta el canje de puntos por un beneficio seleccionado de la DB.
+   * Recarga el saldo en pesos ARS de la billetera virtual del usuario (RN-09).
    */
-  async onCanjearBeneficio(beneficio: CuponBeneficio): Promise<void> {
-    this.mensajeOperacion.set(null);
-
+  async onRecargarSaldo(monto: number): Promise<void> {
     const usr = this.authService.usuario();
     if (!usr) return;
 
-    if (usr.puntosFidelidad < beneficio.puntosRequeridos) {
-      this.mensajeOperacion.set({
-        tipo: 'error',
-        texto: `Necesitás ${beneficio.puntosRequeridos} puntos para canjear "${beneficio.descripcion}". Tu saldo actual es de ${usr.puntosFidelidad} pts.`,
-      });
-      return;
-    }
-
-    const res = await this.usuarioRepository.canjearPuntos(
-      usr.id,
-      usr.puntosFidelidad,
-      beneficio.puntosRequeridos,
-      beneficio.descripcion
-    );
-
+    const saldoActual = usr.saldoCredito ?? usr.saldoBilletera ?? 0;
+    const res = await this.usuarioRepository.recargarSaldo(usr.id, saldoActual, monto);
     if (res.exito) {
-      // Actualizar el estado reactivo del usuario en el AuthService
       this.authService.usuario.update((prev) => {
         if (!prev) return null;
-        return { ...prev, puntosFidelidad: res.nuevoTotal };
+        return { ...prev, saldoCredito: res.nuevoSaldo, saldoBilletera: res.nuevoSaldo };
       });
-
       this.mensajeOperacion.set({
         tipo: 'exito',
-        texto: `¡Canje exitoso! Obtuviste "${beneficio.descripcion}". Se descontaron ${beneficio.puntosRequeridos} puntos de tu cuenta.`,
+        texto: `¡Recarga exitosa! Se acreditaron $${monto} ARS en tu Billetera Virtual (Saldo Crédito). Saldo actual: $${res.nuevoSaldo}.`,
       });
-
-      // Recargar historial
-      await this.cargarHistorial();
     } else {
       this.mensajeOperacion.set({
         tipo: 'error',
-        texto: res.mensaje || 'Error al procesar el canje.',
+        texto: res.mensaje || 'Error al recargar saldo.',
       });
     }
   }
@@ -114,3 +79,4 @@ export class PerfilComponent implements OnInit {
     this.authService.logout();
   }
 }
+

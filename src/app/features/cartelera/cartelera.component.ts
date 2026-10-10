@@ -24,23 +24,26 @@
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { PeliculaService } from '../../core/services/pelicula.service';
+import { Router } from '@angular/router';
+import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
+import { FuncionRepository, FuncionItem } from '../../core/repositories/funcion.repository';
+import { AuthService } from '../../core/services/auth.service';
 import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
 import { HeaderComponent } from '../../shared/components/header/header.component';
+import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 
 @Component({
   selector: 'app-cartelera',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, DuracionPipe, HeaderComponent],
+  imports: [CommonModule, FormsModule, DuracionPipe, HeaderComponent, PrecioArsPipe],
   templateUrl: './cartelera.component.html',
   styleUrl: './cartelera.component.css',
 })
 export class CarteleraComponent {
-  /**
-   * Inyección del servicio de gestión de películas y cartelera.
-   */
   readonly peliculaService = inject(PeliculaService);
+  readonly authService = inject(AuthService);
+  private readonly funcionRepository = inject(FuncionRepository);
+  private readonly router = inject(Router);
 
   /**
    * Límite de películas visibles actualmente en la grilla para la paginación progresiva.
@@ -124,5 +127,33 @@ export class CarteleraComponent {
     this.peliculaService.filtroClasificacion.set('todos');
     this.peliculaService.filtroIdioma.set('todos');
     this.limiteVisibles.set(8);
+  }
+
+  // ESTADO Y MODAL DE FUNCIONES PROGRAMADAS (IMAGEN 1)
+  modalFuncionesAbierto = signal<boolean>(false);
+  peliculaSeleccionadaModal = signal<PeliculaCompleta | null>(null);
+  funcionesPeliculaModal = signal<FuncionItem[]>([]);
+
+  async abrirModalFunciones(peli: PeliculaCompleta): Promise<void> {
+    this.peliculaSeleccionadaModal.set(peli);
+
+    const todas = await this.funcionRepository.obtenerFunciones();
+    const filtradas = todas.filter(
+      (f) =>
+        (f.peliculaId && f.peliculaId === peli.id) ||
+        (f.peliculaTitulo && peli.titulo && f.peliculaTitulo.toLowerCase().trim() === peli.titulo.toLowerCase().trim())
+    );
+
+    this.funcionesPeliculaModal.set(filtradas);
+    this.modalFuncionesAbierto.set(true);
+  }
+
+  cerrarModalFunciones(): void {
+    this.modalFuncionesAbierto.set(false);
+  }
+
+  seleccionarButacasParaFuncion(funcionId: string): void {
+    this.modalFuncionesAbierto.set(false);
+    this.router.navigate(['/comprar', funcionId]);
   }
 }

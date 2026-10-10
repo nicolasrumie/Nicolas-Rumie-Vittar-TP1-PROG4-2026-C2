@@ -35,6 +35,21 @@ export const routes: Routes = [
         (m) => m.CandyBarComponent
       ),
   },
+  // Selección de Butacas y Reserva de Funciones
+  {
+    path: 'comprar/:funcionId',
+    loadComponent: () =>
+      import('./features/comprar/comprar.component').then(
+        (m) => m.ComprarComponent
+      ),
+  },
+  {
+    path: 'comprar',
+    loadComponent: () =>
+      import('./features/comprar/comprar.component').then(
+        (m) => m.ComprarComponent
+      ),
+  },
   // Perfil del Cliente, Billetera Virtual y Puntos (Protegido por authGuard)
   {
     path: 'perfil',

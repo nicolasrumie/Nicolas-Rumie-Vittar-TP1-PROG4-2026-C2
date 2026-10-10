@@ -14,13 +14,30 @@
   --bg-cinema-surface: #1a1d2c;
   --bg-cinema-card: #222638;
   --bg-cinema-elevated: #2c324b;
+  --bg-modal-backdrop: rgba(15, 17, 26, 0.92);
 
   /* Colores de Acento y Marca */
   --color-primary: #e50914;       /* Rojo Premier */
   --color-primary-hover: #b80710;
   --color-gold: #f5c518;          /* Dorado Estreno / VIP */
   --color-gold-hover: #e2b616;
+  --color-gold-bg: rgba(245, 197, 24, 0.12);
+  --color-gold-border: rgba(245, 197, 24, 0.35);
+
   --color-cyan-glow: #00d2d3;
+  --color-success: #10b981;
+  --color-success-bg: rgba(16, 185, 129, 0.15);
+  --color-success-border: #10b981;
+
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-danger-bg: rgba(239, 68, 68, 0.15);
+
+  --color-accessible: #0ea5e9;    /* Azul Accesible RN-03 */
+  --color-accessible-bg: rgba(14, 165, 233, 0.15);
+  
+  --color-vip: #ec4899;           /* Rosa VIP RN-04 */
+  --color-vip-bg: rgba(236, 72, 153, 0.15);
 
   /* Tipografía y Textos */
   --font-family-base: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
@@ -28,18 +45,13 @@
   --text-secondary: #a0a6c2;
   --text-muted: #6b7280;
 
-  /* Estados y Alertas */
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-accessible: #0ea5e9;    /* Azul Accesible RN-03 */
-
   /* Bordes, Sombras y Transiciones */
   --border-subtle: 1px solid rgba(255, 255, 255, 0.08);
   --border-focus: 1px solid var(--color-gold);
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  --radius-xl: 20px;
   --radius-full: 9999px;
   --shadow-cinema: 0 8px 24px rgba(0, 0, 0, 0.45);
   --transition-fast: 0.2s ease;

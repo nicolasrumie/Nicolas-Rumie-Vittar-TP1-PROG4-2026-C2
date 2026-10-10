@@ -174,4 +174,62 @@ export class CandyService {
   vaciarCarrito(): void {
     this.carrito.set([]);
   }
+
+  /**
+   * Crea un nuevo producto de confitería y recarga la lista.
+   */
+  async crearProducto(item: Partial<CandyItem>): Promise<{ exito: boolean; mensaje?: string }> {
+    const res = await this.candyRepository.crear(item);
+    if (res.exito) {
+      await this.cargarProductos();
+      return { exito: true };
+    }
+
+    const nuevoProd: CandyItem = {
+      id: crypto.randomUUID(),
+      nombre: item.nombre || 'Nuevo Producto Candy',
+      descripcion: item.descripcion || '',
+      precioArs: Number(item.precioArs || 1500),
+      imagenUrl: item.imagenUrl || 'https://images.unsplash.com/photo-1585647347483-22b66260dfff?q=80&w=800',
+      categoria: item.categoria || 'combos',
+      puntosOtorgados: Number(item.precioArs || 1500),
+      disponible: item.disponible ?? true,
+    };
+
+    this._productos.update((lista) => [nuevoProd, ...lista]);
+    return { exito: true, mensaje: 'Producto creado en memoria (Ejecutá politicas_rls.sql en Supabase para persistir en la nube).' };
+  }
+
+  /**
+   * Actualiza un producto existente en Supabase DB con fallback reactivo en memoria.
+   */
+  async actualizarProducto(id: string, item: Partial<CandyItem>): Promise<{ exito: boolean; mensaje?: string }> {
+    const res = await this.candyRepository.actualizar(id, item);
+    if (res.exito) {
+      await this.cargarProductos();
+      return { exito: true };
+    }
+
+    this._productos.update((lista) =>
+      lista.map((p) => (p.id === id ? { ...p, ...item } : p))
+    );
+    return { exito: true, mensaje: 'Producto actualizado en memoria.' };
+  }
+
+  /**
+   * Elimina un producto de confitería de Supabase DB con fallback reactivo en memoria.
+   */
+  async eliminarProducto(id: string): Promise<{ exito: boolean; mensaje?: string }> {
+    const res = await this.candyRepository.eliminar(id);
+    if (res.exito) {
+      await this.cargarProductos();
+      return { exito: true };
+    }
+
+    this._productos.update((lista) => lista.filter((p) => p.id !== id));
+    return { exito: true, mensaje: 'Producto eliminado de la vista.' };
+  }
 }
+
+
+

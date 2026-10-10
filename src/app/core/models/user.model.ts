@@ -33,7 +33,8 @@ export interface UserProfile {
   colorOjos: string;
   diasVacacionesAnuales: number;
   rol: UserRole;
-  saldoBilletera: number; // Saldo en ARS para reintegros y pagos (RN-09)
+  saldoCredito: number; // Saldo en ARS en public.perfiles.saldo_credito (RN-09)
+  saldoBilletera: number; // Alias para compatibilidad
   puntosFidelidad: number; // Puntos acumulados intransferibles (RN-08)
   avatarUrl?: string; // Almacenado en Supabase Storage (RNF-04)
   createdAt: string;

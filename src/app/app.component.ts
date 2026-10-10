@@ -16,7 +16,7 @@
  * 3. Angular Signals: Utiliza la función reactiva `signal()` para propiedades de estado.
  */
 
-import { Component, signal } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
 @Component({
@@ -26,9 +26,11 @@ import { RouterOutlet } from '@angular/router';
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
 })
-export class App {
+export class App implements OnInit {
   /**
    * Título institucional de la aplicación administrado reactivamente mediante Signals.
    */
   readonly title = signal('Lumina Cine');
+
+  ngOnInit(): void {}
 }

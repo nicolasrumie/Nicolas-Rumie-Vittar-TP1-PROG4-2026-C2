@@ -125,9 +125,9 @@
                 }
               </div>
 
-              <a routerLink="/auth/login" class="btn-elegir-horario">
+              <button type="button" class="btn-elegir-horario" (click)="abrirModalFunciones(peli)">
                 Elegir Horario →
-              </a>
+              </button>
             </div>
 
           </div>
@@ -268,9 +268,9 @@
               <p class="card-movie-synopsis">{{ peli.sinopsis }}</p>
 
               <!-- Botón Ver Funciones -->
-              <a routerLink="/auth/login" class="btn-ver-funciones">
+              <button type="button" class="btn-ver-funciones" (click)="abrirModalFunciones(peli)">
                 VER FUNCIONES →
-              </a>
+              </button>
 
             </div>
 
@@ -325,3 +325,103 @@
   </footer>
 
 </div>
+
+<!-- ========================================================================= -->
+<!-- MODAL DE FUNCIONES PROGRAMADAS POR PELÍCULA (IMAGEN 1)                     -->
+<!-- ========================================================================= -->
+@if (modalFuncionesAbierto()) {
+<div class="modal-overlay" (click)="cerrarModalFunciones()">
+  <div class="modal-dialog-funciones" (click)="$event.stopPropagation()">
+    
+    <!-- Botón Cerrar X -->
+    <button class="btn-close-modal" (click)="cerrarModalFunciones()">✕</button>
+
+    <!-- ENCABEZADO FICHA DE PELÍCULA -->
+    <div class="modal-header-movie">
+      <!-- Poster Mini -->
+      <img [src]="peliculaSeleccionadaModal()?.posterUrl" [alt]="peliculaSeleccionadaModal()?.titulo" class="modal-movie-poster" />
+
+      <div class="modal-movie-info">
+        <!-- Meta Tags -->
+        <div class="modal-meta-tags">
+          <span class="tag-badge">
+            {{ peliculaSeleccionadaModal()?.clasificacionEtaria }}
+          </span>
+          <span class="tag-duration">
+            ⏱️ {{ peliculaSeleccionadaModal()?.duracionMinutos | duracion }}
+          </span>
+          @if (peliculaSeleccionadaModal()?.esPreventa) {
+            <span class="tag-preventa-active">
+              PREVENTA ACTIVA (-25%)
+            </span>
+          }
+        </div>
+
+        <h2 class="modal-movie-title">
+          {{ peliculaSeleccionadaModal()?.titulo }}
+        </h2>
+
+        <p class="modal-movie-synopsis">
+          {{ peliculaSeleccionadaModal()?.sinopsis }}
+        </p>
+      </div>
+    </div>
+
+    <hr class="modal-divider" />
+
+    <!-- SUBTÍTULO SECCIÓN FUNCIONES -->
+    <h3 class="modal-section-title">
+      FUNCIONES PROGRAMADAS PARA {{ peliculaSeleccionadaModal()?.titulo }}
+    </h3>
+
+    <!-- LISTA DE CARDS DE FUNCIONES -->
+    <div class="funciones-list">
+      @for (fn of funcionesPeliculaModal(); track fn.id) {
+        <div class="funcion-row-card">
+          
+          <div class="funcion-time-details">
+            <!-- Horario y Formato -->
+            <div class="funcion-time-row">
+              <strong class="funcion-time-main">
+                {{ fn.fechaHora | date:'HH:mm' }} hs
+              </strong>
+              <span class="funcion-time-end">hasta {{ (fn.fechaHora | date:'HH:mm') }} hs</span>
+              <span class="tag-formato">
+                {{ fn.formato }}
+              </span>
+              <span class="tag-idioma">
+                {{ fn.idioma | uppercase }}
+              </span>
+            </div>
+
+            <!-- Sala y Fecha -->
+            <span class="funcion-sub-details">
+              {{ fn.salaNombre }} • {{ fn.fechaHora | date:'yyyy-MM-dd' }}
+            </span>
+          </div>
+
+          <!-- Precio y Botón Seleccionar Butacas -->
+          <div class="funcion-price-action">
+            <div class="funcion-price-box">
+              <span class="funcion-price-value">
+                {{ fn.precioBase | precioArs }}
+              </span>
+              @if (peliculaSeleccionadaModal()?.esPreventa) {
+                <small class="funcion-preventa-discount">Descuento preventa</small>
+              }
+            </div>
+
+            <button type="button" (click)="seleccionarButacasParaFuncion(fn.id)" class="btn-select-seats">
+              Seleccionar Butacas →
+            </button>
+          </div>
+
+        </div>
+      } @empty {
+        <p class="empty-funciones-text">No hay funciones programadas activas para esta película.</p>
+      }
+    </div>
+
+  </div>
+</div>
+}

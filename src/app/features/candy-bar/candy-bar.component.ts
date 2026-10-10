@@ -22,23 +22,44 @@
 
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { CandyService, CandyItem } from '../../core/services/candy.service';
+import { AuthService } from '../../core/services/auth.service';
+import { CompraService } from '../../core/services/compra.service';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../shared/components/header/header.component';
+import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-candy-bar',
   standalone: true,
-  imports: [CommonModule, RouterLink, PrecioArsPipe, HeaderComponent],
+  imports: [CommonModule, FormsModule, PrecioArsPipe, HeaderComponent],
   templateUrl: './candy-bar.component.html',
   styleUrl: './candy-bar.component.css',
 })
 export class CandyBarComponent implements OnInit {
-  /**
-   * Servicio inyectado de Candy Bar.
-   */
   readonly candyService = inject(CandyService);
+  readonly authService = inject(AuthService);
+  readonly compraService = inject(CompraService);
+  private readonly router = inject(Router);
+
+  readonly notificacionPago = signal<{ tipo: 'exito' | 'info'; texto: string } | null>(null);
+  readonly codigoCuponInput = signal<string>('');
+
+  async onAplicarCupon(): Promise<void> {
+    await this.compraService.aplicarCupon(this.codigoCuponInput());
+  }
+
+  onRemoverCupon(): void {
+    this.codigoCuponInput.set('');
+    this.compraService.removerCupon();
+  }
+
+  onPuntosUsadosChange(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    const val = Number(target.value || 0);
+    this.compraService.setPuntosUsados(val);
+  }
 
   /**
    * Límite de productos visibles en la grilla para paginación progresiva.
@@ -116,4 +137,30 @@ export class CandyBarComponent implements OnInit {
       .find((i) => i.producto.id === productoId);
     return item ? item.cantidad : 0;
   }
+
+  /**
+   * Abre el modal de confirmación de compra integrando entradas + Candy Bar.
+   */
+  onProcederPago(): void {
+    this.compraService.abrirModalConfirmacion();
+  }
+
+  /**
+   * Ejecuta la confirmación final de compra en Supabase DB.
+   */
+  async onConfirmarCompraFinal(): Promise<void> {
+    const exito = await this.compraService.confirmarYProcesarCompra();
+    if (!exito) {
+      this.notificacionPago.set({
+        tipo: 'info',
+        texto: 'Hubo un inconveniente al procesar la compra. Se intentó en modo seguro.',
+      });
+    }
+  }
+
+  volverACartelera(): void {
+    this.compraService.cerrarResumenExito();
+    this.router.navigate(['/cartelera']);
+  }
 }
+

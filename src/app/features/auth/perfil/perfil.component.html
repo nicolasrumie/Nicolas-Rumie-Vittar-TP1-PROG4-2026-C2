@@ -57,39 +57,7 @@
       </div>
     </div>
 
-    <!-- Sección de Canje de Beneficios por Puntos (RN-08 - Consulta desde Supabase cupones) -->
-    <section class="benefits-section">
-      <div class="section-title-group">
-        <h3>🎁 Catálogo de Canje de Puntos de Fidelidad</h3>
-        <p>Utilizá tus puntos acumulados para canjear entradas, combos de confitería o descuentos exclusivos.</p>
-      </div>
 
-      <div *ngIf="cargandoBeneficios()" class="loading-state">
-        Cargando catálogo de beneficios desde Supabase...
-      </div>
-
-      <div *ngIf="!cargandoBeneficios() && beneficios().length > 0" class="benefits-grid">
-        <div class="benefit-card" *ngFor="let b of beneficios()">
-          <div class="benefit-icon">🎁</div>
-          <div class="benefit-info">
-            <h4>Código: {{ b.codigo }}</h4>
-            <p>{{ b.descripcion }}</p>
-            <span class="badge-cost">{{ b.puntosRequeridos }} PTS</span>
-          </div>
-          <button 
-            class="btn-canjear"
-            [disabled]="(user.puntosFidelidad ?? 0) < b.puntosRequeridos"
-            (click)="onCanjearBeneficio(b)"
-          >
-            {{ (user.puntosFidelidad ?? 0) >= b.puntosRequeridos ? 'Canjear Beneficio' : 'Puntos Insuficientes' }}
-          </button>
-        </div>
-      </div>
-
-      <div *ngIf="!cargandoBeneficios() && beneficios().length === 0" class="empty-history">
-        No existen beneficios o cupones activos configurados en Supabase.
-      </div>
-    </section>
 
     <!-- Sección de Historial de Puntos y Movimientos (RN-08) -->
     <section class="history-section">
@@ -137,9 +105,26 @@
     <!-- Detalles Adicionales del Perfil (RF-02) -->
     <div class="details-grid">
       <div class="detail-card">
-        <h3>Billetera Virtual (RN-09)</h3>
-        <p class="saldo-text">{{ (user.saldoBilletera ?? 0) | precioArs }}</p>
-        <small>Saldo en pesos ARS para compra de entradas o consumos en confitería</small>
+        <h3>💳 Billetera Virtual (RN-09)</h3>
+        <p class="saldo-text">{{ (user.saldoCredito ?? user.saldoBilletera ?? 0) | precioArs }}</p>
+        <small>Saldo disponible en pesos ARS para compra de entradas o confitería</small>
+        
+        <div class="recarga-saldo-container">
+          <span class="recarga-saldo-title">
+            💵 Cargar Saldo a tu Billetera:
+          </span>
+          <div class="recarga-buttons-group">
+            <button type="button" (click)="onRecargarSaldo(5000)" class="btn-recargar-monto">
+              + $5.000 ARS
+            </button>
+            <button type="button" (click)="onRecargarSaldo(10000)" class="btn-recargar-monto">
+              + $10.000 ARS
+            </button>
+            <button type="button" (click)="onRecargarSaldo(20000)" class="btn-recargar-monto">
+              + $20.000 ARS
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="detail-card">
