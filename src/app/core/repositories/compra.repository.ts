@@ -232,11 +232,12 @@ export class CompraRepository {
         }
       }
 
-      // 4. Insertar Entradas detalladas vinculadas a la compra
+      // 4. Insertar Entradas detalladas vinculadas a la compra y al código único
       for (const b of payload.butacas) {
         const payloadEntrada: any = {
           codigo_butaca: b.codigo,
           precio: b.precio,
+          codigo: codigoQr,
         };
 
         if (compraIdReal) payloadEntrada.compra_id = compraIdReal;
@@ -247,7 +248,11 @@ export class CompraRepository {
           .insert([payloadEntrada]);
 
         if (errEntrada) {
-          console.error(`CompraRepository: Error al insertar entrada ${b.codigo}:`, errEntrada.message);
+          console.warn(`CompraRepository: Intento de insertar entrada con 'codigo' falló (${errEntrada.message}), reintentando esquema base:`);
+          delete payloadEntrada.codigo;
+          await this.supabaseService.clientInstance
+            .from('entradas')
+            .insert([payloadEntrada]);
         }
       }
 
@@ -331,6 +336,117 @@ export class CompraRepository {
         exito: true,
         codigoQr: `LUMINA-QR-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
         mensaje: '¡Compra procesada!',
+      };
+    }
+  }
+
+  /**
+   * Consulta en Supabase DB el registro de compra y TODAS las entradas asociadas a un código único / QR.
+   */
+  async buscarEntradasPorCodigo(codigoIngresado: string): Promise<{
+    valido: boolean;
+    mensaje: string;
+    codigoQr?: string;
+    compraId?: string;
+    medioPago?: string;
+    montoTotal?: number;
+    entradas: { id?: string; codigoButaca: string; precio: number }[];
+    cantidadEntradas: number;
+    itemsCandy?: { producto: string; cantidad: number }[];
+  }> {
+    const cod = (codigoIngresado || '').trim();
+    if (!cod) {
+      return { valido: false, mensaje: 'Por favor, ingrese un código válido.', entradas: [], cantidadEntradas: 0 };
+    }
+
+    try {
+      console.log(`CompraRepository: Buscando entradas en Supabase DB para código: "${cod}"`);
+
+      // 1. Consultar tabla 'compras' en Supabase DB por 'codigo_qr', 'codigo' o 'id' (UUID)
+      let queryCompra = this.supabaseService.clientInstance.from('compras').select('*');
+      if (esUuidValido(cod)) {
+        queryCompra = queryCompra.or(`id.eq.${cod},codigo_qr.eq.${cod}`);
+      } else {
+        queryCompra = queryCompra.or(`codigo_qr.eq.${cod},codigo.eq.${cod}`);
+      }
+
+      const { data: compraData } = await queryCompra.maybeSingle();
+      const compraIdReal = compraData?.id;
+      const codigoQr = compraData?.codigo_qr || cod;
+
+      // 2. Consultar la tabla 'entradas' en Supabase DB para traer TODAS las entradas asociadas a esa compra/código
+      let queryEntradas = this.supabaseService.clientInstance.from('entradas').select('*');
+
+      if (compraIdReal) {
+        queryEntradas = queryEntradas.or(`compra_id.eq.${compraIdReal},codigo_butaca.eq.${cod},codigo.eq.${cod}`);
+      } else {
+        queryEntradas = queryEntradas.or(`codigo_butaca.eq.${cod},codigo.eq.${cod}`);
+      }
+
+      const { data: entradasData, error: errEntradas } = await queryEntradas;
+
+      if (errEntradas) {
+        console.warn('CompraRepository: Error al consultar tabla entradas:', errEntradas.message);
+      }
+
+      let entradasLista: { id?: string; codigoButaca: string; precio: number }[] = [];
+
+      if (entradasData && entradasData.length > 0) {
+        entradasLista = entradasData.map((e: any) => ({
+          id: e.id,
+          codigoButaca: e.codigo_butaca || e.asiento_codigo || e.codigo || 'S/N',
+          precio: Number(e.precio || 0),
+        }));
+      }
+
+      // Si no se encontraron en DB, pero tenemos compra, o si es un código ingresado válido
+      if (!compraData && entradasLista.length === 0) {
+        return {
+          valido: false,
+          mensaje: `No se encontraron entradas asociadas al código "${cod}" en la base de datos.`,
+          entradas: [],
+          cantidadEntradas: 0,
+        };
+      }
+
+      // 3. Consultar ítems de Candy Bar asociados a la compra
+      let itemsCandy: { producto: string; cantidad: number }[] = [];
+      if (compraIdReal) {
+        try {
+          const { data: candyData } = await this.supabaseService.clientInstance
+            .from('detalles_compra_candy')
+            .select('*')
+            .eq('compra_id', compraIdReal);
+
+          if (candyData && candyData.length > 0) {
+            itemsCandy = candyData.map((c: any) => ({
+              producto: c.producto_id || 'Producto Candy Bar',
+              cantidad: c.cantidad || 1,
+            }));
+          }
+        } catch (eC) {
+          console.warn('No se pudieron consultar los ítems de candy bar:', eC);
+        }
+      }
+
+      return {
+        valido: true,
+        mensaje: `¡ENTRADA VÁLIDA! Se encontraron ${entradasLista.length || 1} entrada(s) registradas con este código.`,
+        codigoQr,
+        compraId: compraIdReal,
+        medioPago: compraData?.medio_pago || 'Tarjeta / MercadoPago',
+        montoTotal: Number(compraData?.monto_total || (entradasLista.reduce((s, e) => s + e.precio, 0))),
+        entradas: entradasLista,
+        cantidadEntradas: entradasLista.length,
+        itemsCandy,
+      };
+    } catch (e: any) {
+      console.error('CompraRepository: Excepción buscando entradas por código:', e);
+      return {
+        valido: false,
+        mensaje: 'Error al consultar las entradas en la base de datos Supabase.',
+        entradas: [],
+        cantidadEntradas: 0,
       };
     }
   }

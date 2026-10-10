@@ -14,6 +14,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { HeaderComponent } from '../../shared/components/header/header.component';
+import { CompraRepository } from '../../core/repositories/compra.repository';
 
 @Component({
   selector: 'app-empleado',
@@ -24,27 +25,40 @@ import { HeaderComponent } from '../../shared/components/header/header.component
 })
 export class EmpleadoComponent {
   readonly authService = inject(AuthService);
+  private readonly compraRepository = inject(CompraRepository);
 
   codigoQrInput = signal<string>('');
-  resultadoEscaneo = signal<{ valido: boolean; mensaje: string; ticket?: any } | null>(null);
+  cargando = signal<boolean>(false);
+  resultadoEscaneo = signal<{
+    valido: boolean;
+    mensaje: string;
+    codigoQr?: string;
+    compraId?: string;
+    medioPago?: string;
+    montoTotal?: number;
+    entradas: { id?: string; codigoButaca: string; precio: number }[];
+    cantidadEntradas: number;
+    itemsCandy?: { producto: string; cantidad: number }[];
+  } | null>(null);
 
-  onEscanear(): void {
+  async onEscanear(): Promise<void> {
     const cod = this.codigoQrInput().trim();
     if (!cod) return;
 
-    // Simulación de escaneo QR de operaciones
-    this.resultadoEscaneo.set({
-      valido: true,
-      mensaje: 'ENTRADA VÁLIDA - ACCESO APROBADO',
-      ticket: {
-        codigo: cod,
-        pelicula: 'Spider-Man: Beyond the Spider-Verse',
-        sala: 'Sala 01 - 4D E-Motion',
-        butaca: 'Fila J - Asiento 12 (Accesible)',
-        horario: '19:30 hs',
-        comboCandy: 'Combo Pareja Candy',
-      },
-    });
+    this.cargando.set(true);
+    try {
+      const res = await this.compraRepository.buscarEntradasPorCodigo(cod);
+      this.resultadoEscaneo.set(res);
+    } catch (e) {
+      this.resultadoEscaneo.set({
+        valido: false,
+        mensaje: 'Ocurrió un error al verificar la entrada en la base de datos.',
+        entradas: [],
+        cantidadEntradas: 0,
+      });
+    } finally {
+      this.cargando.set(false);
+    }
   }
 
   onLimpiar(): void {

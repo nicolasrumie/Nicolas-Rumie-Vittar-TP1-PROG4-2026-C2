@@ -9,6 +9,7 @@
     </div>
 
     <div class="scanner-card">
+      <!-- Formulario de Búsqueda de Código -->
       <div class="scanner-input-group">
         <label for="qrInput">Ingrese o escanee el Código de Entrada / Ticket QR:</label>
         <div class="input-with-button">
@@ -17,27 +18,54 @@
             id="qrInput"
             [ngModel]="codigoQrInput()"
             (ngModelChange)="codigoQrInput.set($event)"
-            placeholder="Ej: TKT-SPIDER-9821"
+            (keyup.enter)="onEscanear()"
+            placeholder="Ej: LUMINA-QR-A1B2C3D4 o UUID de Compra"
             class="form-control"
           />
-          <button class="btn-scan" (click)="onEscanear()">Validar Ticket 🔍</button>
+          <button class="btn-scan" (click)="onEscanear()" [disabled]="cargando()">
+            {{ cargando() ? 'Buscando en DB...' : 'Validar Código 🔍' }}
+          </button>
         </div>
       </div>
 
       <!-- Resultado del Escaneo -->
-      <div class="scan-result" *ngIf="resultadoEscaneo() as res" [class.valido]="res.valido">
+      <div class="scan-result" *ngIf="resultadoEscaneo() as res" [class.valido]="res.valido" [class.invalido]="!res.valido">
         <div class="result-header">
-          <span class="status-icon">✓</span>
+          <span class="status-icon">{{ res.valido ? '✓' : '✕' }}</span>
           <h3>{{ res.mensaje }}</h3>
         </div>
-        <div class="ticket-details" *ngIf="res.ticket">
-          <p><strong>Película:</strong> {{ res.ticket.pelicula }}</p>
-          <p><strong>Sala:</strong> {{ res.ticket.sala }}</p>
-          <p><strong>Ubicación:</strong> {{ res.ticket.butaca }}</p>
-          <p><strong>Horario:</strong> {{ res.ticket.horario }}</p>
-          <p><strong>Candy Bar:</strong> {{ res.ticket.comboCandy }}</p>
+
+        <div class="ticket-details" *ngIf="res.valido">
+          <div class="meta-row">
+            <p><strong>Código de Compra:</strong> <span class="badge-code">{{ res.codigoQr }}</span></p>
+            <p *ngIf="res.medioPago"><strong>Medio de Pago:</strong> {{ res.medioPago }}</p>
+            <p *ngIf="res.montoTotal"><strong>Monto Total:</strong> ${{ res.montoTotal | number:'1.2-2' }}</p>
+          </div>
+
+          <!-- Listado de TODAS las Entradas / Butacas del mismo Código -->
+          <div class="entradas-seccion" *ngIf="res.entradas && res.entradas.length > 0">
+            <h4>🎟️ Entradas Asociadas ({{ res.cantidadEntradas }} asiento/s):</h4>
+            <div class="entradas-grid">
+              <div class="entrada-card" *ngFor="let ent of res.entradas; let i = index">
+                <div class="entrada-num">Entrada #{{ i + 1 }}</div>
+                <div class="entrada-butaca">Asiento / Butaca: <strong>{{ ent.codigoButaca }}</strong></div>
+                <div class="entrada-precio">Precio: ${{ ent.precio | number:'1.2-2' }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ítems de Candy Bar asociadas -->
+          <div class="candy-seccion" *ngIf="res.itemsCandy && res.itemsCandy.length > 0">
+            <h4>🍿 Confitería Candy Bar:</h4>
+            <ul>
+              <li *ngFor="let item of res.itemsCandy">
+                {{ item.cantidad }}x {{ item.producto }}
+              </li>
+            </ul>
+          </div>
         </div>
-        <button class="btn-reset" (click)="onLimpiar()">Siguiente Ticket →</button>
+
+        <button class="btn-reset" (click)="onLimpiar()">Siguiente Búsqueda →</button>
       </div>
     </div>
   </div>

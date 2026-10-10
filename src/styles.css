@@ -104,6 +104,13 @@ html, body {
   color: var(--text-primary);
 }
 
+.brand-logo-img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
 .logo-icon-sparkle {
   width: 32px;
   height: 32px;

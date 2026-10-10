@@ -106,12 +106,86 @@
   color: #ffffff;
 }
 
-.btn-reset {
+.scan-result.invalido {
+  background-color: rgba(239, 68, 68, 0.1);
+  border-color: var(--color-danger);
+  color: #fca5a5;
+}
+
+.scan-result.invalido .status-icon {
+  background-color: var(--color-danger);
+}
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 1rem;
+}
+
+.badge-code {
+  background-color: rgba(245, 197, 24, 0.2);
+  color: var(--color-gold);
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-family: monospace;
+  font-weight: bold;
+}
+
+.entradas-seccion {
   margin-top: 1rem;
-  padding: 0.5rem 1rem;
+}
+
+.entradas-seccion h4 {
+  color: #ffffff;
+  margin-bottom: 0.8rem;
+}
+
+.entradas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.8rem;
+}
+
+.entrada-card {
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem;
+}
+
+.entrada-num {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 0.2rem;
+}
+
+.entrada-butaca {
+  font-size: 1rem;
+  color: #ffffff;
+}
+
+.entrada-precio {
+  font-size: 0.85rem;
+  color: var(--color-gold);
+  margin-top: 0.2rem;
+}
+
+.candy-seccion {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-reset {
+  margin-top: 1.2rem;
+  padding: 0.6rem 1.2rem;
   background-color: var(--bg-cinema-elevated);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #ffffff;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  font-weight: 600;
 }
