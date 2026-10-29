@@ -150,7 +150,7 @@ export class CandyRepository {
         if (altRes.data && altRes.data.length > 0) {
           return { exito: true };
         }
-        return { exito: false, mensaje: 'No se encontró el producto en la base de datos o RLS impidió la actualización.' };
+        return { exito: false, mensaje: 'No se encontró el producto o no pudo ser actualizado.' };
       }
 
       return { exito: true };

@@ -9,21 +9,19 @@
       <p class="auth-subtitle">Registrate para acumular puntos de fidelidad y comprar entradas online (RN-08).</p>
     </div>
 
-    <!-- Mensaje de Error -->
+    <!-- Mensaje de Error Global -->
     <div class="alert-error" *ngIf="errorMensaje()">
       ⚠️ {{ errorMensaje() }}
     </div>
 
-    <form (ngSubmit)="onSubmit()" class="auth-form">
+    <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" class="auth-form">
       <div class="form-row">
         <div class="form-group">
           <label for="nombre">Nombre</label>
           <input
             type="text"
             id="nombre"
-            [ngModel]="nombre()"
-            (ngModelChange)="nombre.set($event)"
-            name="nombre"
+            formControlName="nombre"
             placeholder="Sofía"
             required
             class="form-control"
@@ -34,9 +32,7 @@
           <input
             type="text"
             id="apellido"
-            [ngModel]="apellido()"
-            (ngModelChange)="apellido.set($event)"
-            name="apellido"
+            formControlName="apellido"
             placeholder="Martínez"
             required
             class="form-control"
@@ -49,9 +45,7 @@
         <input
           type="email"
           id="email"
-          [ngModel]="email()"
-          (ngModelChange)="email.set($event)"
-          name="email"
+          formControlName="email"
           placeholder="sofia@ejemplo.com"
           required
           class="form-control"
@@ -64,9 +58,7 @@
           <input
             type="password"
             id="password"
-            [ngModel]="password()"
-            (ngModelChange)="password.set($event)"
-            name="password"
+            formControlName="password"
             placeholder="••••••••"
             required
             class="form-control"
@@ -77,9 +69,7 @@
           <input
             type="password"
             id="confirmPassword"
-            [ngModel]="confirmPassword()"
-            (ngModelChange)="confirmPassword.set($event)"
-            name="confirmPassword"
+            formControlName="confirmPassword"
             placeholder="••••••••"
             required
             class="form-control"
@@ -89,23 +79,29 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label for="fechaNacimiento">Fecha de Nacimiento</label>
+          <label for="fechaNacimiento">
+            Fecha de Nacimiento <small class="text-hint">(Mínimo 13 años - RN-01)</small>
+          </label>
           <input
             type="date"
             id="fechaNacimiento"
-            [ngModel]="fechaNacimiento()"
-            (ngModelChange)="fechaNacimiento.set($event)"
-            name="fechaNacimiento"
+            formControlName="fechaNacimiento"
+            [max]="maxFechaNacimiento"
+            required
             class="form-control"
+            [class.is-invalid]="registerForm.get('fechaNacimiento')?.invalid && registerForm.get('fechaNacimiento')?.touched"
           />
+          @if (registerForm.get('fechaNacimiento')?.hasError('edadInsuficiente') && registerForm.get('fechaNacimiento')?.touched) {
+            <small class="field-error-msg">
+              ⚠️ Debes tener al menos 13 años para registrarte (RN-01 INCAA).
+            </small>
+          }
         </div>
         <div class="form-group">
           <label for="grupoSanguineo">Grupo Sanguíneo</label>
           <select
             id="grupoSanguineo"
-            [ngModel]="grupoSanguineo()"
-            (ngModelChange)="grupoSanguineo.set($event)"
-            name="grupoSanguineo"
+            formControlName="grupoSanguineo"
             class="form-control"
           >
             <option value="0+">0 Rh Positivo (0+)</option>
@@ -120,7 +116,38 @@
         </div>
       </div>
 
-      <button type="submit" class="btn-submit" [disabled]="authService.cargando()">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="colorOjos">Color de Ojos</label>
+          <select
+            id="colorOjos"
+            formControlName="colorOjos"
+            class="form-control"
+          >
+            <option value="Marrón">Marrón</option>
+            <option value="Castaño">Castaño</option>
+            <option value="Azul">Azul</option>
+            <option value="Verde">Verde</option>
+            <option value="Miel / Ámbar">Miel / Ámbar</option>
+            <option value="Gris">Gris</option>
+            <option value="Negro">Negro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="diasVacaciones">Días de Vacaciones Anuales</label>
+          <input
+            type="number"
+            id="diasVacaciones"
+            formControlName="diasVacaciones"
+            min="0"
+            max="60"
+            placeholder="14"
+            class="form-control"
+          />
+        </div>
+      </div>
+
+      <button type="submit" class="btn-submit" [disabled]="authService.cargando() || registerForm.invalid">
         <span *ngIf="!authService.cargando()">Crear Cuenta y Obtener Puntos →</span>
         <span *ngIf="authService.cargando()">Procesando Registro...</span>
       </button>

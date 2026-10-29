@@ -20,7 +20,7 @@
  * - Inyección reactiva de `CandyService` y `PrecioArsPipe`.
  */
 
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { CandyService, CandyItem } from '../../core/services/candy.service';
@@ -29,6 +29,7 @@ import { CompraService } from '../../core/services/compra.service';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { FormsModule } from '@angular/forms';
+import * as QRCode from 'qrcode';
 
 @Component({
   selector: 'app-candy-bar',
@@ -37,7 +38,7 @@ import { FormsModule } from '@angular/forms';
   templateUrl: './candy-bar.component.html',
   styleUrl: './candy-bar.component.css',
 })
-export class CandyBarComponent implements OnInit {
+export class CandyBarComponent implements OnInit, OnDestroy {
   readonly candyService = inject(CandyService);
   readonly authService = inject(AuthService);
   readonly compraService = inject(CompraService);
@@ -45,6 +46,36 @@ export class CandyBarComponent implements OnInit {
 
   readonly notificacionPago = signal<{ tipo: 'exito' | 'info'; texto: string } | null>(null);
   readonly codigoCuponInput = signal<string>('');
+  readonly qrCodeDataUrl = signal<string>('');
+
+  constructor() {
+    // Generar automáticamente el código QR real matricial cuando se confirma una compra exitosa
+    effect(() => {
+      const resumen = this.compraService.resumenCompraExitosa();
+      if (resumen?.codigoQr) {
+        this.generarCodigoQrReal(resumen.codigoQr);
+      } else {
+        this.qrCodeDataUrl.set('');
+      }
+    });
+  }
+
+  private async generarCodigoQrReal(codigoTexto: string): Promise<void> {
+    try {
+      const dataUrl = await QRCode.toDataURL(codigoTexto, {
+        width: 180,
+        margin: 1,
+        color: {
+          dark: '#0f172a',
+          light: '#ffffff',
+        },
+        errorCorrectionLevel: 'M',
+      });
+      this.qrCodeDataUrl.set(dataUrl);
+    } catch (err) {
+      console.error('CandyBarComponent: Error generando código QR matricial:', err);
+    }
+  }
 
   async onAplicarCupon(): Promise<void> {
     await this.compraService.aplicarCupon(this.codigoCuponInput());
@@ -158,8 +189,19 @@ export class CandyBarComponent implements OnInit {
     }
   }
 
+  ngOnDestroy(): void {
+    // Si no se completó una compra exitosa y el cliente abandona el flujo, liberar las butacas
+    if (!this.compraService.resumenCompraExitosa()) {
+      this.compraService.liberarSeleccionYDesconectar();
+    }
+  }
+
   volverACartelera(): void {
-    this.compraService.cerrarResumenExito();
+    if (!this.compraService.resumenCompraExitosa()) {
+      this.compraService.liberarSeleccionYDesconectar();
+    } else {
+      this.compraService.cerrarResumenExito();
+    }
     this.router.navigate(['/cartelera']);
   }
 }

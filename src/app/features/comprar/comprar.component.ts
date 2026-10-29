@@ -12,7 +12,7 @@
  * 5. Transición fluida al Paso 2 (Candy Bar).
  */
 
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
@@ -22,6 +22,10 @@ import { CandyService } from '../../core/services/candy.service';
 import { CompraService } from '../../core/services/compra.service';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
+import { HighlightButacaDirective } from '../../shared/directives/highlight-butaca.directive';
+import { RestrictEdadDirective } from '../../shared/directives/restrict-edad.directive';
+import { validarContiguidadFila } from '../../shared/validators/butaca-aislada.validator';
+import { EstadoButaca } from '../../core/models/database.types';
 
 export interface SeatItem {
   id: string;
@@ -31,7 +35,7 @@ export interface SeatItem {
   bloque: 'izquierdo' | 'central' | 'derecho';
   tipo: 'estandar' | 'accesible' | 'vip';
   precio: number;
-  estado: 'libre' | 'ocupada' | 'seleccionada';
+  estado: EstadoButaca;
 }
 
 export interface FilaAsientos {
@@ -44,11 +48,11 @@ export interface FilaAsientos {
 @Component({
   selector: 'app-comprar',
   standalone: true,
-  imports: [CommonModule, HeaderComponent, PrecioArsPipe],
+  imports: [CommonModule, HeaderComponent, PrecioArsPipe, HighlightButacaDirective, RestrictEdadDirective],
   templateUrl: './comprar.component.html',
   styleUrl: './comprar.component.css',
 })
-export class ComprarComponent implements OnInit {
+export class ComprarComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly peliculaService = inject(PeliculaService);
@@ -67,8 +71,41 @@ export class ComprarComponent implements OnInit {
   // Precio base de la entrada
   precioBase = signal<number>(9500);
 
-  // Mapa de filas y asientos
-  filas = signal<FilaAsientos[]>([]);
+  // Mapa geométrico base
+  readonly mapaBase = signal<FilaAsientos[]>([]);
+  readonly butacasOcupadasDB = signal<Set<string>>(new Set());
+  readonly asientosSeleccionadosCodigos = signal<Set<string>>(new Set());
+
+  // Mapa reactivo derivado puro: sincroniza en vivo estados 'libre', 'seleccionada', 'bloqueada_temporal' y 'ocupada'
+  readonly filas = computed<FilaAsientos[]>(() => {
+    const base = this.mapaBase();
+    if (base.length === 0) return [];
+
+    const ocupadasDB = this.butacasOcupadasDB();
+    const seleccionadas = this.asientosSeleccionadosCodigos();
+    const bloqueadasOtros = this.compraService.butacasBloqueadasPorOtros();
+    const ocupadasRealtime = this.compraService.butacasOcupadasRealtime();
+
+    const resolverEstado = (cod: string): EstadoButaca => {
+      if (ocupadasDB.has(cod) || ocupadasRealtime.has(cod)) {
+        return 'ocupada';
+      }
+      if (seleccionadas.has(cod)) {
+        return 'seleccionada';
+      }
+      if (bloqueadasOtros.has(cod)) {
+        return 'bloqueada_temporal';
+      }
+      return 'libre';
+    };
+
+    return base.map((fila) => ({
+      ...fila,
+      bloqueIzquierdo: fila.bloqueIzquierdo.map((s) => ({ ...s, estado: resolverEstado(s.codigo) })),
+      bloqueCentral: fila.bloqueCentral.map((s) => ({ ...s, estado: resolverEstado(s.codigo) })),
+      bloqueDerecho: fila.bloqueDerecho.map((s) => ({ ...s, estado: resolverEstado(s.codigo) })),
+    }));
+  });
 
   // Asientos seleccionados reactivos
   asientosSeleccionados = computed(() => {
@@ -88,16 +125,72 @@ export class ComprarComponent implements OnInit {
     return this.asientosSeleccionados().reduce((sum, s) => sum + s.precio, 0);
   });
 
-  ngOnInit(): void {
+  // Mensaje reactivo de error por butaca aislada (RN-06)
+  errorAisladaMensaje = signal<string | null>(null);
+
+  // Verificación reactiva si el usuario es menor para la calificación oficial (RN-01)
+  esMenorParaPelicula = computed(() => {
+    const peli = this.pelicula();
+    const usr = this.authService.usuario();
+    if (!peli || !usr?.fechaNacimiento || peli.clasificacionEtaria === 'ATP') return false;
+
+    const nac = new Date(usr.fechaNacimiento);
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - nac.getFullYear();
+    const m = hoy.getMonth() - nac.getMonth();
+    if (m < 0 || (m === 0 && hoy.getDate() < nac.getDate())) edad--;
+
+    const minima = peli.clasificacionEtaria === '+18' ? 18 : peli.clasificacionEtaria === '+16' ? 16 : 13;
+    return edad < minima;
+  });
+
+  // Bandera para diferenciar navegación al paso 2 (Candy Bar) de abandono de la sala
+  private avanzandoACandyBar = false;
+
+  private readonly onBeforeUnload = () => {
+    if (!this.avanzandoACandyBar) {
+      this.compraService.liberarSeleccionYDesconectar();
+    }
+  };
+
+  async ngOnInit(): Promise<void> {
     const idParam = this.route.snapshot.paramMap.get('funcionId');
     if (idParam) {
       this.funcionId.set(idParam);
     }
-    this.cargarDatosFuncion();
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', this.onBeforeUnload);
+    }
+
+    await this.cargarDatosFuncion();
+    // Conectar al canal Realtime de Supabase (Presence + Broadcast + DB Changes)
+    await this.compraService.conectarRealtimeSala(this.funcionId() || 'fn-demo');
+  }
+
+  ngOnDestroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', this.onBeforeUnload);
+    }
+
+    // Si sale de la pestaña de selección de butacas sin avanzar al Candy Bar:
+    // Deseleccionar y liberar de inmediato las butacas en tiempo real para todos los clientes
+    if (!this.avanzandoACandyBar) {
+      this.asientosSeleccionadosCodigos.set(new Set());
+      this.compraService.liberarSeleccionYDesconectar();
+    }
   }
 
   async cargarDatosFuncion(): Promise<void> {
     const targetFnId = this.funcionId() || 'fn-demo';
+
+    // Si el usuario cambió de película o función, limpiar la selección previa
+    const fnActiva = this.compraService.funcionActiva();
+    if (fnActiva && fnActiva.id !== targetFnId) {
+      await this.compraService.liberarSeleccionYDesconectar();
+      this.asientosSeleccionadosCodigos.set(new Set());
+    }
+
     await this.compraService.iniciarSeleccionFuncion(targetFnId);
 
     const fnEncontrada = this.compraService.funcionActiva();
@@ -134,6 +227,12 @@ export class ComprarComponent implements OnInit {
     // Consultar butacas ya reservadas en la DB para esta función específica
     const reservadas = await this.compraService.obtenerButacasReservadas(targetFnId);
     this.generarMapaButacas(new Set(reservadas));
+
+    // Si ya existían butacas seleccionadas en la sesión de compra activa, restaurar
+    const previas = this.compraService.butacasSeleccionadas().map((b) => b.codigo);
+    if (previas.length > 0) {
+      this.asientosSeleccionadosCodigos.set(new Set(previas));
+    }
   }
 
   /**
@@ -238,36 +337,81 @@ export class ComprarComponent implements OnInit {
       });
     }
 
-    this.filas.set(mapaFilas);
+    this.butacasOcupadasDB.set(ocupadasSet);
+    this.mapaBase.set(mapaFilas);
   }
 
   /**
    * Conmuta la selección de una butaca en la grilla.
    */
   toggleButaca(seat: SeatItem): void {
-    if (seat.estado === 'ocupada') return;
+    if (seat.estado === 'ocupada' || seat.estado === 'bloqueada_temporal') return;
 
-    const nuevoEstado = seat.estado === 'seleccionada' ? 'libre' : 'seleccionada';
+    // Al interactuar con la grilla, limpiar avisos de error previos
+    this.errorAisladaMensaje.set(null);
 
-    this.filas.update((actuales) =>
-      actuales.map((fila) => {
-        if (fila.letra !== seat.fila) return fila;
-        return {
-          ...fila,
-          bloqueIzquierdo: fila.bloqueIzquierdo.map((s) => (s.id === seat.id ? { ...s, estado: nuevoEstado } : s)),
-          bloqueCentral: fila.bloqueCentral.map((s) => (s.id === seat.id ? { ...s, estado: nuevoEstado } : s)),
-          bloqueDerecho: fila.bloqueDerecho.map((s) => (s.id === seat.id ? { ...s, estado: nuevoEstado } : s)),
-        };
-      })
-    );
+    this.asientosSeleccionadosCodigos.update((actuales) => {
+      const next = new Set(actuales);
+      if (next.has(seat.codigo)) {
+        next.delete(seat.codigo);
+      } else {
+        next.add(seat.codigo);
+      }
+      return next;
+    });
+
+    // RN-07 / RF-07: Notificar a todos los demás clientes la selección en tiempo real
+    const asientos = Array.from(this.asientosSeleccionadosCodigos());
+    this.compraService.sincronizarSeleccionRealtime(asientos);
+  }
+
+  /**
+   * RN-06: Valida que ninguna selección deje exactamente 1 butaca desocupada aislada.
+   */
+  validarContiguidadSeleccion(): { valido: boolean; mensaje?: string } {
+    for (const fila of this.filas()) {
+      const bloques = [
+        { nombre: 'Izquierdo', asientos: fila.bloqueIzquierdo },
+        { nombre: 'Central', asientos: fila.bloqueCentral },
+        { nombre: 'Derecho', asientos: fila.bloqueDerecho },
+      ];
+
+      for (const blq of bloques) {
+        if (!blq.asientos || blq.asientos.length === 0) continue;
+        const tieneSeleccion = blq.asientos.some((s) => s.estado === 'seleccionada');
+        if (!tieneSeleccion) continue;
+
+        // true = asiento bloqueado/ocupado o seleccionado por el usuario, false = libre
+        const estadosFila = blq.asientos.map((s) => s.estado === 'ocupada' || s.estado === 'seleccionada');
+        const res = validarContiguidadFila(estadosFila);
+
+        if (!res.valido && res.indicesAislados.length > 0) {
+          const asientoAislado = blq.asientos[res.indicesAislados[0]];
+          const codigoAislado = asientoAislado ? asientoAislado.codigo : `Fila ${fila.letra}`;
+          return {
+            valido: false,
+            mensaje: `No es posible dejar la butaca ${codigoAislado} desocupada y aislada (Regla RN-06). Por favor, seleccioná asientos contiguos.`,
+          };
+        }
+      }
+    }
+    return { valido: true };
   }
 
   /**
    * Transición al Paso 2: Candy Bar
    */
   continuarAlCandyBar(): void {
+    this.errorAisladaMensaje.set(null);
     const seleccionadas = this.asientosSeleccionados();
     if (seleccionadas.length === 0) return;
+
+    // Validación de la Regla de Negocio RN-06 (Prevención de Butaca Aislada)
+    const validacion = this.validarContiguidadSeleccion();
+    if (!validacion.valido) {
+      this.errorAisladaMensaje.set(validacion.mensaje || 'Selección inválida: se detectaron butacas aisladas (RN-06).');
+      return;
+    }
 
     this.compraService.setButacasSeleccionadas(
       seleccionadas.map((s) => ({
@@ -280,10 +424,14 @@ export class ComprarComponent implements OnInit {
       }))
     );
 
+    this.avanzandoACandyBar = true;
     this.router.navigate(['/candy-bar']);
   }
 
-  volverACartelera(): void {
+  async volverACartelera(): Promise<void> {
+    this.avanzandoACandyBar = false;
+    this.asientosSeleccionadosCodigos.set(new Set());
+    await this.compraService.liberarSeleccionYDesconectar();
     this.router.navigate(['/cartelera']);
   }
 }

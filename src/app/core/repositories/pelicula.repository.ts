@@ -155,7 +155,7 @@ export class PeliculaRepository {
 
       if (!data || data.length === 0) {
         console.warn(`PeliculaRepository: 0 filas actualizadas para película ID: ${id}`);
-        return { exito: false, mensaje: 'No se encontró la película en la base de datos o RLS bloqueó la actualización.' };
+        return { exito: false, mensaje: 'No se encontró la película o no pudo ser actualizada.' };
       }
 
       console.log('PeliculaRepository: ¡Película actualizada con éxito en Supabase DB!', data);

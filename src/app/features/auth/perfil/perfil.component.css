@@ -383,3 +383,767 @@
   color: #000000;
   transform: translateY(-1px);
 }
+
+.detail-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.detail-card-header h3 {
+  margin-bottom: 0 !important;
+}
+
+.btn-edit-ficha {
+  background: rgba(245, 197, 24, 0.1);
+  border: 1px solid var(--color-gold);
+  color: var(--color-gold);
+  padding: 0.3rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-edit-ficha:hover {
+  background: var(--color-gold);
+  color: #000000;
+}
+
+.edit-ficha-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.form-group-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.form-group-compact label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted, #94a3b8);
+}
+
+.input-compact {
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.45rem 0.6rem;
+  color: var(--text-primary, #ffffff);
+  font-size: 0.85rem;
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.input-compact:focus {
+  border-color: var(--color-gold, #f5c518);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+select.input-compact {
+  background-color: #1a1e2e;
+  color: #ffffff;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f5c518' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2.2rem;
+}
+
+select.input-compact option {
+  background-color: #0f172a;
+  color: #ffffff;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.field-readonly-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.45rem 0.75rem;
+}
+
+.field-readonly-text {
+  font-size: 0.85rem;
+  color: var(--text-secondary, #94a3b8);
+  font-weight: 600;
+}
+
+.badge-lock {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fca5a5;
+  background-color: rgba(239, 68, 68, 0.15);
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+
+.form-actions-compact {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.btn-cancel-compact {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--text-secondary, #cbd5e1);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btn-save-compact {
+  background: var(--color-gold, #f5c518);
+  border: 1px solid var(--color-gold, #f5c518);
+  color: #0f172a;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.4rem 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-save-compact:hover:not(:disabled) {
+  background: #fde047;
+  transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   Sección: Mis Compras y Entradas Digitales (Tickets QR)
+   ========================================================================== */
+
+.compras-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.title-with-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.badge-count {
+  background: var(--color-gold, #f5c518);
+  color: #0f172a;
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-full, 9999px);
+}
+
+.compras-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .compras-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.compra-card {
+  background-color: var(--bg-cinema-card, #131722);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md, 12px);
+  padding: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  transition: transform var(--transition-fast, 0.2s), border-color var(--transition-fast, 0.2s), box-shadow var(--transition-fast, 0.2s);
+  position: relative;
+  overflow: hidden;
+}
+
+.compra-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--color-gold, #f5c518);
+}
+
+.compra-card-cancelada {
+  opacity: 0.65;
+  border-color: rgba(239, 68, 68, 0.2);
+}
+
+.compra-card-cancelada::before {
+  background: var(--color-danger, #ef4444);
+}
+
+.compra-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 197, 24, 0.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.compra-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-bottom: 0.8rem;
+}
+
+.compra-movie-info {
+  flex: 1;
+}
+
+.compra-movie-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text-primary, #ffffff);
+  margin: 0 0 0.25rem 0;
+  line-height: 1.3;
+}
+
+.compra-sala-tag {
+  font-size: 0.8rem;
+  color: var(--color-gold, #f5c518);
+  font-weight: 600;
+}
+
+.badge-status-qr {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-full, 9999px);
+  white-space: nowrap;
+}
+
+.status-valido {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.status-escaneado {
+  background-color: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.status-cancelada {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.compra-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  font-size: 0.85rem;
+}
+
+.compra-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.detail-label {
+  font-weight: 600;
+  color: var(--text-muted, #64748b);
+  white-space: nowrap;
+}
+
+.detail-value {
+  font-weight: 700;
+  color: var(--text-primary, #f1f5f9);
+}
+
+.seat-badges-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.seat-badge-pill {
+  background-color: rgba(245, 197, 24, 0.12);
+  color: var(--color-gold, #f5c518);
+  border: 1px solid rgba(245, 197, 24, 0.3);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.15rem 0.45rem;
+}
+
+.candy-items-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+
+.candy-pill {
+  background-color: rgba(236, 72, 153, 0.12);
+  color: #f472b6;
+  border: 1px solid rgba(236, 72, 153, 0.3);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.45rem;
+}
+
+.compra-footer-row {
+  margin-top: 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  align-items: flex-end;
+}
+
+.compra-monto {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--color-success, #10b981);
+  margin-left: 0.4rem;
+}
+
+.compra-medio-tag {
+  font-size: 0.75rem;
+  color: var(--text-muted, #94a3b8);
+  margin-left: 0.3rem;
+  text-transform: capitalize;
+}
+
+.compra-fecha-text {
+  font-size: 0.75rem;
+  color: var(--text-muted, #64748b);
+  text-align: right;
+}
+
+.compra-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.btn-action-qr {
+  flex: 1;
+  min-width: 140px;
+  background: linear-gradient(135deg, #f5c518 0%, #eab308 100%);
+  color: #0f172a;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-action-qr:hover:not(:disabled) {
+  background: #fde047;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(245, 197, 24, 0.35);
+}
+
+.btn-action-qr:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-action-pdf {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-primary, #ffffff);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-action-pdf:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.btn-action-resena {
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  color: #facc15;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-action-resena:hover {
+  background: rgba(234, 179, 8, 0.25);
+  border-color: #facc15;
+  transform: translateY(-1px);
+}
+
+.btn-action-cancelar {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.55rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-action-cancelar:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: var(--color-danger, #ef4444);
+  color: #ffffff;
+}
+
+.empty-compras-box {
+  background: var(--bg-cinema-card, #131722);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-md, 12px);
+  padding: 3rem 2rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.empty-compras-box .empty-icon {
+  font-size: 3rem;
+  opacity: 0.7;
+}
+
+.empty-compras-box h4 {
+  font-size: 1.2rem;
+  color: var(--text-primary, #ffffff);
+  margin: 0;
+}
+
+.empty-compras-box p {
+  font-size: 0.9rem;
+  color: var(--text-secondary, #94a3b8);
+  max-width: 460px;
+  margin: 0;
+}
+
+.btn-ir-cartelera {
+  display: inline-block;
+  margin-top: 0.5rem;
+  background: var(--color-gold, #f5c518);
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 0.9rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: var(--radius-full, 9999px);
+  text-decoration: none;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-ir-cartelera:hover {
+  background: #fde047;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(245, 197, 24, 0.4);
+}
+
+/* ==========================================================================
+   Modal: Ticket Digital & Código QR Oficial (RF-06 / RN-10)
+   ========================================================================== */
+
+.modal-ticket-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 20, 0.82);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  overflow-y: auto;
+  box-sizing: border-box;
+  animation: modalFadeIn 0.25s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-ticket-card {
+  background: #111420;
+  border: 1px solid rgba(245, 197, 24, 0.35);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(245, 197, 24, 0.1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: auto;
+  box-sizing: border-box;
+  animation: modalSlideUp 0.25s ease-out;
+}
+
+@keyframes modalSlideUp {
+  from { transform: translateY(20px) scale(0.97); }
+  to { transform: translateY(0) scale(1); }
+}
+
+.btn-modal-close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary, #94a3b8);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1rem;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-modal-close:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #ffffff;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.ticket-header {
+  padding: 1.5rem 1.5rem 1rem 1.5rem;
+  text-align: center;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.ticket-brand {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--color-gold, #f5c518);
+  display: block;
+  margin-bottom: 0.3rem;
+}
+
+.ticket-title {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #ffffff;
+  margin: 0 0 0.5rem 0;
+}
+
+.ticket-status-pill {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-full, 9999px);
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+.ticket-status-pill.pill-valido {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.ticket-qr-container {
+  padding: 1.4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.qr-frame {
+  background: #ffffff;
+  padding: 0.75rem;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  display: inline-flex;
+}
+
+.qr-img {
+  width: 190px;
+  height: 190px;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.qr-loading {
+  width: 190px;
+  height: 190px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #0f172a;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.qr-code-label {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.qr-code-text {
+  font-family: 'Courier New', Courier, monospace;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--color-gold, #f5c518);
+  letter-spacing: 1px;
+}
+
+.qr-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted, #64748b);
+}
+
+.ticket-body-details {
+  padding: 1.2rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.ticket-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.ticket-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.info-label {
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.info-value {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+.font-highlight {
+  color: #ffffff;
+  font-size: 1rem;
+}
+
+.font-price {
+  color: var(--color-success, #10b981);
+  font-size: 1rem;
+}
+
+.font-gold {
+  color: var(--color-gold, #f5c518);
+}
+
+.ticket-border-top {
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.ticket-actions {
+  padding: 1.2rem 1.5rem;
+  display: flex;
+  gap: 0.75rem;
+  background: rgba(0, 0, 0, 0.3);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.btn-ticket-print {
+  flex: 1;
+  background: var(--color-gold, #f5c518);
+  color: #0f172a;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.7rem;
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-ticket-print:hover {
+  background: #fde047;
+  transform: translateY(-1px);
+}
+
+.btn-ticket-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.7rem 1.2rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.btn-ticket-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+

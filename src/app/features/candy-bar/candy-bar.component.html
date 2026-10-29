@@ -533,27 +533,20 @@
       Las butacas han sido marcadas como reservadas (rojo) para esta función.
     </p>
 
-    <!-- CÓDIGO QR UNIFICADO -->
+    <!-- CÓDIGO QR UNIFICADO MATRICIAL REAL (RN-10) -->
     <div class="receipt-qr-box">
-      <!-- SVG QR Simulado -->
-      <svg width="140" height="140" viewBox="0 0 100 100" fill="#0f172a">
-        <rect x="0" y="0" width="30" height="30" />
-        <rect x="5" y="5" width="20" height="20" fill="#fff" />
-        <rect x="10" y="10" width="10" height="10" />
-        <rect x="70" y="0" width="30" height="30" />
-        <rect x="75" y="5" width="20" height="20" fill="#fff" />
-        <rect x="80" y="10" width="10" height="10" />
-        <rect x="0" y="70" width="30" height="30" />
-        <rect x="5" y="75" width="20" height="20" fill="#fff" />
-        <rect x="10" y="80" width="10" height="10" />
-        <rect x="40" y="10" width="15" height="15" />
-        <rect x="45" y="35" width="20" height="20" />
-        <rect x="70" y="50" width="25" height="25" />
-        <rect x="35" y="70" width="20" height="20" />
-      </svg>
+      @if (qrCodeDataUrl()) {
+        <img [src]="qrCodeDataUrl()" alt="Código QR Ticket Digital Lúmina Cine" class="receipt-qr-real-img" />
+      } @else {
+        <div class="qr-loading-box">
+          <span class="qr-loading-spinner">⌛</span>
+          <span class="qr-loading-text">Generando código QR dinámico...</span>
+        </div>
+      }
       <span class="receipt-qr-code-text">
         {{ compraService.resumenCompraExitosa()?.codigoQr }}
       </span>
+      <small class="receipt-qr-hint">📲 Escaneable por el empleado de sala al momento del ingreso</small>
     </div>
 
     <!-- DETALLES DEL COMPROBANTE -->

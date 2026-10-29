@@ -9,7 +9,7 @@
     </div>
 
     <div class="scanner-card">
-      <!-- Formulario de Búsqueda de Código -->
+      <!-- Formulario de Búsqueda y Validación de Código -->
       <div class="scanner-input-group">
         <label for="qrInput">Ingrese o escanee el Código de Entrada / Ticket QR:</label>
         <div class="input-with-button">
@@ -23,21 +23,73 @@
             class="form-control"
           />
           <button class="btn-scan" (click)="onEscanear()" [disabled]="cargando()">
-            {{ cargando() ? 'Buscando en DB...' : 'Validar Código 🔍' }}
+            {{ cargando() ? 'Verificando...' : 'Validar Código 🔍' }}
+          </button>
+          <button 
+            type="button" 
+            class="btn-camera" 
+            (click)="camaraActiva() ? detenerEscanerCamara() : iniciarEscanerCamara()" 
+            [disabled]="cargando()"
+          >
+            {{ camaraActiva() ? '✕ Cerrar Cámara' : '📷 Escanear con Cámara' }}
           </button>
         </div>
+
+        @if (camaraError()) {
+          <div class="camara-error-banner">
+            ⚠️ {{ camaraError() }}
+          </div>
+        }
       </div>
 
+      <!-- Visor de Cámara en Tiempo Real con Escaneo Láser -->
+      @if (camaraActiva()) {
+        <div class="camera-scanner-wrapper">
+          <div class="camera-scanner-container">
+            <video #videoPlayer class="camera-video-preview" muted></video>
+            <canvas #scannerCanvas class="hidden-scanner-canvas"></canvas>
+            
+            <!-- Marco Guía de Escaneo Óptico -->
+            <div class="scanner-reticle">
+              <div class="reticle-laser"></div>
+            </div>
+
+            <div class="camera-scanner-footer">
+              <span>🎯 Apuntá la cámara al código QR del cliente</span>
+              <button type="button" class="btn-cancel-camera" (click)="detenerEscanerCamara()">
+                Cerrar Visor
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- Resultado del Escaneo -->
-      <div class="scan-result" *ngIf="resultadoEscaneo() as res" [class.valido]="res.valido" [class.invalido]="!res.valido">
+      <div class="scan-result" *ngIf="resultadoEscaneo() as res" 
+           [class.valido]="res.valido && !res.yaEscaneado" 
+           [class.repetido-rojo]="res.valido && res.yaEscaneado" 
+           [class.invalido]="!res.valido">
         <div class="result-header">
-          <span class="status-icon">{{ res.valido ? '✓' : '✕' }}</span>
+          <span class="status-icon">{{ !res.valido ? '✕' : (res.yaEscaneado ? '⛔' : '✓') }}</span>
           <h3>{{ res.mensaje }}</h3>
         </div>
 
         <div class="ticket-details" *ngIf="res.valido">
+          <div class="alert-box-repetido-rojo" *ngIf="res.yaEscaneado">
+            ⛔ <strong>ACCESO DENEGADO — TICKET YA UTILIZADO:</strong> Este código ya fue verificado y marcado como <strong>escaneado</strong> con anterioridad. No permitir un segundo ingreso sin autorización.
+          </div>
+          <div class="alert-box-success" *ngIf="!res.yaEscaneado">
+            ✨ <strong>Ingreso Aprobado:</strong> Entrada validada con éxito. El estado se actualizó a <strong>"escaneado"</strong>.
+          </div>
+
           <div class="meta-row">
             <p><strong>Código de Compra:</strong> <span class="badge-code">{{ res.codigoQr }}</span></p>
+            <p *ngIf="res.estadoQr">
+              <strong>Estado QR:</strong> 
+              <span class="badge-estado" [class.badge-rojo-escaneado]="res.yaEscaneado" [class.badge-escaneado]="!res.yaEscaneado">
+                {{ res.yaEscaneado ? '⛔ YA ESCANEADO' : '✓ ESCANEADO' }}
+              </span>
+            </p>
             <p *ngIf="res.medioPago"><strong>Medio de Pago:</strong> {{ res.medioPago }}</p>
             <p *ngIf="res.montoTotal"><strong>Monto Total:</strong> ${{ res.montoTotal | number:'1.2-2' }}</p>
           </div>

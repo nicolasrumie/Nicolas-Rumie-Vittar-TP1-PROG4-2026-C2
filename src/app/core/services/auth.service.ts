@@ -60,6 +60,15 @@ export class AuthService {
       const { data: { session } } = await this.supabaseService.clientInstance.auth.getSession();
 
       if (session?.user) {
+        if (session.user.user_metadata && session.user.email) {
+          const m = session.user.user_metadata;
+          this.usuarioRepository.guardarMetadatosLocales(session.user.email, {
+            fechaNacimiento: m['fechaNacimiento'],
+            grupoSanguineo: m['grupoSanguineo'],
+            colorOjos: m['colorOjos'],
+            diasVacacionesAnuales: m['diasVacacionesAnuales'],
+          });
+        }
         let perfil = await this.usuarioRepository.obtenerPorId(session.user.id);
         if (!perfil && session.user.email) {
           perfil = await this.usuarioRepository.obtenerPorEmail(session.user.email);
@@ -121,11 +130,11 @@ export class AuthService {
       }
 
       this.cargando.set(false);
-      return { exito: false, mensaje: 'Credenciales no encontradas en la base de datos de Supabase.' };
+      return { exito: false, mensaje: 'Credenciales incorrectas o usuario no registrado.' };
     } catch (err: any) {
       this.cargando.set(false);
       console.error('AuthService: Excepción durante el login:', err);
-      return { exito: false, mensaje: 'Error de conexión con el servidor de Supabase.' };
+      return { exito: false, mensaje: 'Error de conexión con el servidor. Intente nuevamente.' };
     }
   }
 
@@ -143,6 +152,16 @@ export class AuthService {
         const { data, error } = await this.supabaseService.clientInstance.auth.signUp({
           email: dto.email,
           password: dto.password || 'Lumina123456!',
+          options: {
+            data: {
+              nombre: dto.nombre,
+              apellido: dto.apellido,
+              fechaNacimiento: dto.fechaNacimiento,
+              grupoSanguineo: dto.grupoSanguineo,
+              colorOjos: dto.colorOjos,
+              diasVacacionesAnuales: dto.diasVacacionesAnuales,
+            },
+          },
         });
 
         if (!error && data?.user) {
@@ -168,11 +187,11 @@ export class AuthService {
       }
 
       this.cargando.set(false);
-      return { exito: false, mensaje: 'No se pudo registrar el perfil en la base de datos Supabase.' };
+      return { exito: false, mensaje: 'No se pudo completar el registro del usuario. Intente nuevamente.' };
     } catch (err: any) {
       this.cargando.set(false);
       console.error('AuthService: Excepción durante el registro en Supabase:', err);
-      return { exito: false, mensaje: 'Error al procesar el registro en Supabase.' };
+      return { exito: false, mensaje: 'Error al procesar el registro. Intente nuevamente.' };
     }
   }
 
@@ -244,7 +263,7 @@ export class AuthService {
       return { exito: true };
     }
 
-    return { exito: false, mensaje: 'Error al autenticar usuario de prueba en Supabase DB.' };
+    return { exito: false, mensaje: 'Error al autenticar usuario de prueba. Intente nuevamente.' };
   }
 
   /**

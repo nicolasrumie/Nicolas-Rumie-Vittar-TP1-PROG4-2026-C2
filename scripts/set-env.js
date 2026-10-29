@@ -1,31 +1,36 @@
 const fs = require('fs');
 const path = require('path');
 
-// Cargar variables desde .env si existe (entorno local)
-const envPath = path.join(__dirname, '../.env');
+// Cargar variables desde .env si existe
+const envPath = path.resolve(__dirname, '../.env');
+let supabaseUrl = process.env.SUPABASE_URL || '';
+let supabaseAnonKey = process.env.SUPABASE_ANON_KEY || '';
+
 if (fs.existsSync(envPath)) {
-  const envConfig = fs.readFileSync(envPath, 'utf8');
-  envConfig.split('\n').forEach((line) => {
+  const envContent = fs.readFileSync(envPath, 'utf8');
+  envContent.split(/\r?\n/).forEach((line) => {
     const trimmed = line.trim();
-    if (trimmed && !trimmed.startsWith('#')) {
-      const [key, ...values] = trimmed.split('=');
-      if (key && values.length > 0) {
-        process.env[key.trim()] = values.join('=').trim();
-      }
+    if (!trimmed || trimmed.startsWith('#')) return;
+    const parts = trimmed.split('=');
+    if (parts.length >= 2) {
+      const key = parts[0].trim();
+      const val = parts.slice(1).join('=').trim();
+      if (key === 'SUPABASE_URL' && !supabaseUrl) supabaseUrl = val;
+      if (key === 'SUPABASE_ANON_KEY' && !supabaseAnonKey) supabaseAnonKey = val;
     }
   });
 }
 
-const supabaseUrl = process.env.SUPABASE_URL || 'https://iiaolgabbqhpnqoiaino.supabase.co';
-const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlpYW9sZ2FiYnFocG5xb2lhaW5vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwMDA4NTQsImV4cCI6MjEwNTU3Njg1NH0.nrQ5ig-2lg0a3PPpLOOx8K2WsbAPwdT5--9M7UmB1Xg';
-
-const envDirectory = path.join(__dirname, '../src/environments');
-
-if (!fs.existsSync(envDirectory)) {
-  fs.mkdirSync(envDirectory, { recursive: true });
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.warn('⚠️ [set-env.js] Advertencia: No se encontraron SUPABASE_URL o SUPABASE_ANON_KEY en .env ni en el entorno.');
 }
 
-const prodEnvContent = `export const environment = {
+const envDir = path.resolve(__dirname, '../src/environments');
+if (!fs.existsSync(envDir)) {
+  fs.mkdirSync(envDir, { recursive: true });
+}
+
+const envProdContent = `export const environment = {
   production: true,
   supabase: {
     url: '${supabaseUrl}',
@@ -34,7 +39,7 @@ const prodEnvContent = `export const environment = {
 };
 `;
 
-const devEnvContent = `export const environment = {
+const envDevContent = `export const environment = {
   production: false,
   supabase: {
     url: '${supabaseUrl}',
@@ -43,7 +48,7 @@ const devEnvContent = `export const environment = {
 };
 `;
 
-fs.writeFileSync(path.join(envDirectory, 'environment.ts'), prodEnvContent, 'utf8');
-fs.writeFileSync(path.join(envDirectory, 'environment.development.ts'), devEnvContent, 'utf8');
+fs.writeFileSync(path.join(envDir, 'environment.ts'), envProdContent, 'utf8');
+fs.writeFileSync(path.join(envDir, 'environment.development.ts'), envDevContent, 'utf8');
 
-console.log('✅ Archivos de entorno generados en src/environments/');
+console.log('✅ [set-env.js] Archivos de entorno generados exitosamente en src/environments/');

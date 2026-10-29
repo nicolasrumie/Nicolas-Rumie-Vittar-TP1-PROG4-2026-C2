@@ -27,7 +27,7 @@
 export type ClasificacionEtaria = 'ATP' | '+13' | '+16' | '+18';
 export type FormatoProyeccion = '2D' | '3D' | '4D' | '5D';
 export type TipoButaca = 'estandar' | 'accesible' | 'vip';
-export type EstadoButaca = 'libre' | 'bloqueada_temporal' | 'ocupada';
+export type EstadoButaca = 'libre' | 'bloqueada_temporal' | 'ocupada' | 'seleccionada';
 
 export interface PeliculaRow {
   id: string;
@@ -89,4 +89,15 @@ export interface AuditoriaRow {
   descripcion: string;
   deltaDatos?: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface ResenaRow {
+  id: string;
+  peliculaId: string;
+  perfilId: string;
+  calificacion: number;
+  comentario: string;
+  creadoEn: string;
+  usuarioEmail?: string;
+  usuarioRol?: string;
 }

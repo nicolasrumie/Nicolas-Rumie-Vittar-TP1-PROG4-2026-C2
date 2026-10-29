@@ -81,6 +81,34 @@ export class UsuarioRepository {
   }
 
   /**
+   * Almacena metadatos complementarios del cliente en almacenamiento local
+   * para mantener persistencia inmediata incluso si la base de datos SQL
+   * está en proceso de migración de esquema.
+   */
+  guardarMetadatosLocales(email: string, meta: Partial<ClientRegistrationDto>): void {
+    if (!email) return;
+    try {
+      const key = `lumina_perfil_meta_${email.toLowerCase().trim()}`;
+      const previo = this.obtenerMetadatosLocales(email) || {};
+      localStorage.setItem(key, JSON.stringify({ ...previo, ...meta }));
+    } catch {}
+  }
+
+  /**
+   * Recupera metadatos complementarios del cliente.
+   */
+  obtenerMetadatosLocales(email: string): Partial<ClientRegistrationDto> | null {
+    if (!email) return null;
+    try {
+      const key = `lumina_perfil_meta_${email.toLowerCase().trim()}`;
+      const val = localStorage.getItem(key);
+      return val ? JSON.parse(val) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Registra e inserta un nuevo perfil de usuario directamente en la base de datos Supabase,
    * tolerando las columnas exactas presentes en la tabla 'perfiles'.
    */
@@ -91,10 +119,19 @@ export class UsuarioRepository {
     const nombre = dto.nombre || (rol === 'admin' ? 'Nicolás (Admin)' : rol === 'empleado' ? 'Carlos (Empleado)' : 'Sofía (Cliente)');
     const apellido = dto.apellido || 'Lumina';
 
+    // Respaldar metadatos complementarios localmente
+    this.guardarMetadatosLocales(dto.email, {
+      fechaNacimiento: dto.fechaNacimiento,
+      grupoSanguineo: dto.grupoSanguineo,
+      colorOjos: dto.colorOjos,
+      diasVacacionesAnuales: dto.diasVacacionesAnuales,
+    });
+
     try {
-      // 1. Probar inserción incluyendo nombre y apellido
       const targetId = dto.authId && dto.authId.length > 20 ? dto.authId : crypto.randomUUID();
-      const payloadConNombre: any = {
+
+      // 1. Probar inserción con TODOS los campos de la ficha personal y médica (RF-02)
+      const payloadCompleto: any = {
         id: targetId,
         email: dto.email,
         nombre: nombre,
@@ -102,38 +139,62 @@ export class UsuarioRepository {
         rol: rol,
         puntos: puntos,
         saldo_credito: saldo,
+        fecha_nacimiento: dto.fechaNacimiento || null,
+        grupo_sanguineo: dto.grupoSanguineo || null,
+        color_ojos: dto.colorOjos || null,
+        dias_vacaciones_anuales: dto.diasVacacionesAnuales ?? 14,
       };
 
-      console.log('UsuarioRepository: Insertando perfil en Supabase DB con payload:', payloadConNombre);
+      console.log('UsuarioRepository: Insertando perfil en Supabase DB con payload completo:', payloadCompleto);
 
       let { data, error } = await this.supabaseService.clientInstance
         .from('perfiles')
-        .insert([payloadConNombre])
+        .insert([payloadCompleto])
         .select()
         .maybeSingle();
 
-      // 2. Si la tabla no tiene aún las columnas 'nombre' o 'apellido', probar payload base sin ellas
-      if (error && (error.message.includes('nombre') || error.message.includes('apellido') || error.code === 'PGRST204')) {
-        console.warn('UsuarioRepository: La tabla perfiles no tiene aún columnas nombre/apellido, reintentando con payload base...');
-        const payloadBase = {
+      // 2. Si falla porque alguna columna médica no existe aún en la tabla de Supabase, reintentar sin ellas
+      if (error && (error.code === '42703' || error.message.includes('column') || error.code === 'PGRST204')) {
+        console.warn('UsuarioRepository: La tabla perfiles no tiene columnas médicas aún. Reintentando inserción básica...', error.message);
+        const payloadConNombre: any = {
           id: targetId,
           email: dto.email,
+          nombre: nombre,
+          apellido: apellido,
           rol: rol,
           puntos: puntos,
           saldo_credito: saldo,
         };
 
-        const resBase = await this.supabaseService.clientInstance
+        const resConNombre = await this.supabaseService.clientInstance
           .from('perfiles')
-          .insert([payloadBase])
+          .insert([payloadConNombre])
           .select()
           .maybeSingle();
 
-        if (resBase.data) {
-          data = resBase.data;
+        if (resConNombre.data) {
+          data = resConNombre.data;
           error = null;
-        } else {
+        } else if (resConNombre.error && (resConNombre.error.message.includes('nombre') || resConNombre.error.message.includes('apellido'))) {
+          // Si ni siquiera nombre/apellido existen, reintentar con payload ultra básico
+          const payloadBase = {
+            id: targetId,
+            email: dto.email,
+            rol: rol,
+            puntos: puntos,
+            saldo_credito: saldo,
+          };
+
+          const resBase = await this.supabaseService.clientInstance
+            .from('perfiles')
+            .insert([payloadBase])
+            .select()
+            .maybeSingle();
+
+          data = resBase.data;
           error = resBase.error;
+        } else {
+          error = resConNombre.error;
         }
       }
 
@@ -150,6 +211,10 @@ export class UsuarioRepository {
         const perfilMap = this.mapearPerfil(data);
         perfilMap.nombre = nombre;
         perfilMap.apellido = apellido;
+        if (dto.fechaNacimiento) perfilMap.fechaNacimiento = dto.fechaNacimiento;
+        if (dto.grupoSanguineo) perfilMap.grupoSanguineo = dto.grupoSanguineo;
+        if (dto.colorOjos) perfilMap.colorOjos = dto.colorOjos;
+        if (dto.diasVacacionesAnuales !== undefined) perfilMap.diasVacacionesAnuales = dto.diasVacacionesAnuales;
         await this.registrarMovimientoPuntos(perfilMap.id, 'acreditacion', puntos, 'Bono de Registro / Bienvenida (RN-08)');
         return perfilMap;
       }
@@ -165,6 +230,8 @@ export class UsuarioRepository {
    * Consulta el historial de acreditaciones y canjes de puntos de un perfil desde Supabase DB (RN-08).
    */
   async obtenerHistorialPuntos(perfilId: string): Promise<HistorialPuntoItem[]> {
+    if (!perfilId) return [];
+
     try {
       const { data, error } = await this.supabaseService.clientInstance
         .from('historial_puntos')
@@ -172,21 +239,75 @@ export class UsuarioRepository {
         .eq('perfil_id', perfilId)
         .order('creado_en', { ascending: false });
 
-      if (error || !data) {
-        return [];
+      const items: HistorialPuntoItem[] = [];
+
+      if (!error && data && data.length > 0) {
+        for (const item of data) {
+          items.push({
+            id: item.id,
+            perfilId: item.perfil_id,
+            tipo: item.tipo,
+            puntos: item.puntos,
+            concepto: item.concepto,
+            creadoEn: item.creado_en || item.created_at,
+          });
+        }
       }
 
-      return data.map((item: any) => ({
-        id: item.id,
-        perfilId: item.perfil_id,
-        tipo: item.tipo,
-        puntos: item.puntos,
-        concepto: item.concepto,
-        creadoEn: item.creado_en || item.created_at,
-      }));
+      // Si no hay filas directas en historial_puntos, sintetizar desde las compras del usuario (RN-08)
+      if (items.length === 0) {
+        const { data: compras } = await this.supabaseService.clientInstance
+          .from('compras')
+          .select('id, puntos_otorgados, creado_en, monto_total')
+          .eq('usuario_id', perfilId)
+          .order('creado_en', { ascending: false });
+
+        if (compras && compras.length > 0) {
+          for (const c of compras) {
+            const pts = Number(c.puntos_otorgados || c.monto_total || 0);
+            if (pts > 0) {
+              items.push({
+                id: c.id,
+                perfilId,
+                tipo: 'acreditacion',
+                puntos: pts,
+                concepto: `Acreditación por Compra #${c.id.substring(0, 8)} ($${Number(c.monto_total || 0).toLocaleString('es-AR')} ARS)`,
+                creadoEn: c.creado_en,
+              });
+            }
+          }
+        }
+      }
+
+      return items;
     } catch (err) {
       console.error('UsuarioRepository: Error al obtener historial de puntos:', err);
       return [];
+    }
+  }
+
+  /**
+   * Actualiza directamente el balance de puntos de fidelidad en la tabla 'perfiles' de Supabase DB.
+   */
+  async actualizarPuntosUsuario(perfilId: string, nuevosPuntos: number): Promise<boolean> {
+    try {
+      let { error } = await this.supabaseService.clientInstance
+        .from('perfiles')
+        .update({ puntos: nuevosPuntos })
+        .eq('id', perfilId);
+
+      if (error) {
+        const res2 = await this.supabaseService.clientInstance
+          .from('perfiles')
+          .update({ puntos_fidelidad: nuevosPuntos })
+          .eq('id', perfilId);
+        error = res2.error;
+      }
+
+      return !error;
+    } catch (e) {
+      console.error('UsuarioRepository: Excepción actualizando puntos:', e);
+      return false;
     }
   }
 
@@ -321,6 +442,94 @@ export class UsuarioRepository {
     }
   }
 
+  /**
+   * Actualiza la Ficha Personal y Médica (RF-02) en la tabla 'perfiles' de Supabase DB.
+   * La fecha de nacimiento es inmutable y no se modifica.
+   */
+  async actualizarFichaPersonal(
+    perfilId: string,
+    email: string,
+    datos: {
+      grupoSanguineo?: string;
+      colorOjos?: string;
+      diasVacacionesAnuales?: number;
+    }
+  ): Promise<{ exito: boolean; mensaje?: string }> {
+    // 1. Actualizar respaldo local para consistencia inmediata de sesión
+    this.guardarMetadatosLocales(email, {
+      grupoSanguineo: datos.grupoSanguineo as any,
+      colorOjos: datos.colorOjos,
+      diasVacacionesAnuales: datos.diasVacacionesAnuales,
+    });
+
+    try {
+      console.log('UsuarioRepository: Intentando actualizar ficha médica en Supabase:', { perfilId, email, datos });
+
+      // 2. Intentar primero a través de la RPC con SECURITY DEFINER (inmune a restricciones de RLS)
+      try {
+        const { data: rpcData, error: rpcError } = await this.supabaseService.clientInstance.rpc('actualizar_ficha_medica', {
+          p_perfil_id: perfilId,
+          p_email: email,
+          p_grupo_sanguineo: datos.grupoSanguineo || null,
+          p_color_ojos: datos.colorOjos || null,
+          p_dias_vacaciones: datos.diasVacacionesAnuales ?? 14,
+        });
+
+        if (!rpcError && rpcData?.exito) {
+          console.log('UsuarioRepository: ¡Ficha médica actualizada con éxito vía RPC!', rpcData);
+          return { exito: true };
+        }
+      } catch (rpcEx) {
+        console.warn('UsuarioRepository: RPC no disponible aún, usando UPDATE directo...');
+      }
+
+      // 3. Fallback: Consulta UPDATE directa en PostgreSQL (sin modificar fecha_nacimiento)
+      const payload: any = {};
+      if (datos.grupoSanguineo !== undefined) payload.grupo_sanguineo = datos.grupoSanguineo || null;
+      if (datos.colorOjos !== undefined) payload.color_ojos = datos.colorOjos || null;
+      if (datos.diasVacacionesAnuales !== undefined) payload.dias_vacaciones_anuales = datos.diasVacacionesAnuales;
+
+      let { data, error } = await this.supabaseService.clientInstance
+        .from('perfiles')
+        .update(payload)
+        .eq('id', perfilId)
+        .select();
+
+      // Si no encontró por ID, intentar por email
+      if (!error && (!data || data.length === 0) && email) {
+        const resEmail = await this.supabaseService.clientInstance
+          .from('perfiles')
+          .update(payload)
+          .ilike('email', email.trim())
+          .select();
+        data = resEmail.data;
+        error = resEmail.error;
+      }
+
+      if (error) {
+        console.warn('UsuarioRepository: Error en UPDATE directo de Supabase:', error.message);
+        return { 
+          exito: false, 
+          mensaje: 'Error de base de datos. Ejecuta el script "docs/db/agregar_columnas_perfiles.sql" en Supabase para habilitar los permisos RLS y la RPC.' 
+        };
+      }
+
+      if (!data || data.length === 0) {
+        console.warn('UsuarioRepository: PostgREST devolvió 0 filas modificadas por RLS o usuario inexistente.');
+        return {
+          exito: false,
+          mensaje: 'La base de datos bloqueó la actualización por permisos RLS. Por favor ejecutá el script "docs/db/agregar_columnas_perfiles.sql" en el SQL Editor de Supabase.',
+        };
+      }
+
+      console.log('UsuarioRepository: ¡Ficha médica actualizada con éxito en la base de datos Supabase!', data[0]);
+      return { exito: true };
+    } catch (e: any) {
+      console.error('UsuarioRepository: Excepción al actualizar ficha médica:', e);
+      return { exito: false, mensaje: e.message };
+    }
+  }
+
   private capitalizarPalabras(texto?: string): string {
     if (!texto) return '';
     return texto
@@ -339,16 +548,17 @@ export class UsuarioRepository {
     const apellidoFormateado = this.capitalizarPalabras(item.apellido) || 'Lumina';
 
     const saldo = Number(item.saldo_credito ?? item.saldo_billetera ?? item.saldoBilletera ?? 0);
+    const meta = this.obtenerMetadatosLocales(item.email);
 
     return {
       id: item.id || item.auth_id || 'usr-temp',
       email: item.email || '',
       nombre: nombreFormateado,
       apellido: apellidoFormateado,
-      fechaNacimiento: item.fecha_nacimiento || '2000-01-01',
-      grupoSanguineo: item.grupo_sanguineo || '0+',
-      colorOjos: item.color_ojos || 'Marrón',
-      diasVacacionesAnuales: item.dias_vacaciones_anuales ?? 14,
+      fechaNacimiento: item.fecha_nacimiento || meta?.fechaNacimiento || '',
+      grupoSanguineo: item.grupo_sanguineo || meta?.grupoSanguineo || '',
+      colorOjos: item.color_ojos || meta?.colorOjos || '',
+      diasVacacionesAnuales: item.dias_vacaciones_anuales ?? meta?.diasVacacionesAnuales ?? 14,
       rol: (item.rol ? String(item.rol).toLowerCase() : 'cliente') as UserRole,
       saldoCredito: saldo,
       saldoBilletera: saldo,

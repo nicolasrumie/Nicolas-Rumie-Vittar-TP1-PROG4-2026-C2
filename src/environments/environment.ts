@@ -1,11 +1,3 @@
-/**
- * ============================================================================
- * Entorno de Producción (environment.ts) - Lumina Cine
- * ============================================================================
- *
- * NOTA DE SEGURIDAD (RNF-08):
- * Este archivo contiene credenciales y está en .gitignore para evitar su exposición en GitHub.
- */
 export const environment = {
   production: true,
   supabase: {

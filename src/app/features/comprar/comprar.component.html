@@ -10,13 +10,24 @@
         <button class="btn-volver" (click)="volverACartelera()">← Volver</button>
 
         <div class="movie-meta-tags">
-          <span class="badge-tag age-tag">{{ pelicula()?.clasificacionEtaria || 'ATP' }}</span>
+          <span 
+            class="badge-tag age-tag" 
+            [appRestrictEdad]="pelicula()?.clasificacionEtaria || 'ATP'" 
+            [fechaNacimiento]="authService.usuario()?.fechaNacimiento">
+            {{ pelicula()?.clasificacionEtaria || 'ATP' }}
+          </span>
           <span class="badge-tag format-tag">{{ funcion()?.formato || '4D' }}</span>
           <span class="badge-tag lang-tag">{{ funcion()?.idioma || 'Castellano' }}</span>
           @if (pelicula()?.esPreventa) {
             <span class="badge-tag preventa-tag">PREVENTA</span>
           }
         </div>
+
+        @if (esMenorParaPelicula()) {
+          <div class="alerta-etaria-banner">
+            ⚠️ <strong>Aviso Legal INCAA (RN-01):</strong> Menor con obligación de concurrir acompañado de un adulto responsable (Calificación {{ pelicula()?.clasificacionEtaria }}).
+          </div>
+        }
 
         <h1 class="checkout-movie-title">{{ pelicula()?.titulo || funcion()?.peliculaTitulo }}</h1>
 
@@ -74,7 +85,11 @@
       </div>
       <div class="legend-item">
         <span class="legend-box seleccionada"></span>
-        <span>Seleccionada</span>
+        <span>Tu selección</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-box bloqueada"></span>
+        <span>En selección (otro usuario)</span>
       </div>
       <div class="legend-item">
         <span class="legend-box ocupada"></span>
@@ -97,13 +112,11 @@
                 <button
                   type="button"
                   class="seat-btn"
-                  [class.tipo-accesible]="seat.tipo === 'accesible'"
-                  [class.tipo-vip]="seat.tipo === 'vip'"
-                  [class.estado-ocupada]="seat.estado === 'ocupada'"
-                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
-                  [disabled]="seat.estado === 'ocupada'"
+                  [appHighlightButaca]="seat.tipo"
+                  [estado]="seat.estado"
+                  [disabled]="seat.estado === 'ocupada' || seat.estado === 'bloqueada_temporal'"
                   (click)="toggleButaca(seat)"
-                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                  [title]="seat.estado === 'ocupada' ? (seat.codigo + ' (Ocupada)') : seat.estado === 'bloqueada_temporal' ? (seat.codigo + ' - Seleccionada en tiempo real por otro usuario') : (seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')')"
                 >
                   {{ seat.numero }}
                 </button>
@@ -116,13 +129,11 @@
                 <button
                   type="button"
                   class="seat-btn"
-                  [class.tipo-accesible]="seat.tipo === 'accesible'"
-                  [class.tipo-vip]="seat.tipo === 'vip'"
-                  [class.estado-ocupada]="seat.estado === 'ocupada'"
-                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
-                  [disabled]="seat.estado === 'ocupada'"
+                  [appHighlightButaca]="seat.tipo"
+                  [estado]="seat.estado"
+                  [disabled]="seat.estado === 'ocupada' || seat.estado === 'bloqueada_temporal'"
                   (click)="toggleButaca(seat)"
-                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                  [title]="seat.estado === 'ocupada' ? (seat.codigo + ' (Ocupada)') : seat.estado === 'bloqueada_temporal' ? (seat.codigo + ' - Seleccionada en tiempo real por otro usuario') : (seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')')"
                 >
                   {{ seat.numero }}
                 </button>
@@ -135,13 +146,11 @@
                 <button
                   type="button"
                   class="seat-btn"
-                  [class.tipo-accesible]="seat.tipo === 'accesible'"
-                  [class.tipo-vip]="seat.tipo === 'vip'"
-                  [class.estado-ocupada]="seat.estado === 'ocupada'"
-                  [class.estado-seleccionada]="seat.estado === 'seleccionada'"
-                  [disabled]="seat.estado === 'ocupada'"
+                  [appHighlightButaca]="seat.tipo"
+                  [estado]="seat.estado"
+                  [disabled]="seat.estado === 'ocupada' || seat.estado === 'bloqueada_temporal'"
                   (click)="toggleButaca(seat)"
-                  [title]="seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')'"
+                  [title]="seat.estado === 'ocupada' ? (seat.codigo + ' (Ocupada)') : seat.estado === 'bloqueada_temporal' ? (seat.codigo + ' - Seleccionada en tiempo real por otro usuario') : (seat.codigo + ' (' + seat.tipo.toUpperCase() + ' - $' + seat.precio + ')')"
                 >
                   {{ seat.numero }}
                 </button>
@@ -155,6 +164,14 @@
         }
       </div>
     </div>
+
+    <!-- BANNER DE ALERTA: PREVENCIÓN DE BUTACA AISLADA (RN-06) -->
+    @if (errorAisladaMensaje()) {
+      <div class="alert-aislada-floating">
+        <span class="alert-aislada-text">⚠️ {{ errorAisladaMensaje() }}</span>
+        <button type="button" class="btn-close-alert" (click)="errorAisladaMensaje.set(null)">✕</button>
+      </div>
+    }
 
     <!-- BARRA INFERIOR FLOTANTE DE SELECCIÓN Y AVANCE AL PASO 2 -->
     <div class="bottom-checkout-bar">

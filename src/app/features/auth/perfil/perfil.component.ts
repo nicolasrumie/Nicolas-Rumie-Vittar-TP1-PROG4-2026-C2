@@ -12,28 +12,110 @@
 
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
 import { UsuarioRepository, HistorialPuntoItem } from '../../../core/repositories/usuario.repository';
+import { CompraRepository, CompraUsuarioItem } from '../../../core/repositories/compra.repository';
 import { PrecioArsPipe } from '../../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
+import { RouterModule } from '@angular/router';
+import * as QRCode from 'qrcode';
+import { jsPDF } from 'jspdf';
 
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [CommonModule, PrecioArsPipe, HeaderComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PrecioArsPipe, HeaderComponent],
   templateUrl: './perfil.component.html',
   styleUrl: './perfil.component.css',
 })
 export class PerfilComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly usuarioRepository = inject(UsuarioRepository);
+  private readonly compraRepository = inject(CompraRepository);
 
   historialPuntos = signal<HistorialPuntoItem[]>([]);
   cargandoHistorial = signal<boolean>(false);
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
+  // Estados de "Mis Compras y Entradas Adquiridas"
+  comprasUsuario = signal<CompraUsuarioItem[]>([]);
+  cargandoCompras = signal<boolean>(false);
+  ticketModalActivo = signal<CompraUsuarioItem | null>(null);
+  ticketQrDataUrl = signal<string>('');
+  cancelandoCompraId = signal<string | null>(null);
+
+  // Estados reactivos para la edición de la Ficha Personal y Médica (RF-02)
+  editandoFicha = signal<boolean>(false);
+  guardandoFicha = signal<boolean>(false);
+
+  grupoSanguineoInput = signal<string>('0+');
+  colorOjosInput = signal<string>('Castaño');
+  diasVacacionesInput = signal<number>(14);
+
   ngOnInit(): void {
+    this.refrescarDatosUsuario();
     this.cargarHistorial();
+    this.cargarComprasUsuario();
+  }
+
+  async refrescarDatosUsuario(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+    const actualizado = await this.usuarioRepository.obtenerPorId(usr.id);
+    if (actualizado) {
+      this.authService.usuario.set(actualizado);
+    }
+  }
+
+  onAbrirEdicionFicha(): void {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+    this.grupoSanguineoInput.set(usr.grupoSanguineo || '0+');
+    this.colorOjosInput.set(usr.colorOjos || 'Castaño');
+    this.diasVacacionesInput.set(usr.diasVacacionesAnuales ?? 14);
+    this.editandoFicha.set(true);
+  }
+
+  onCancelarEdicionFicha(): void {
+    this.editandoFicha.set(false);
+  }
+
+  async onGuardarFicha(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+
+    this.guardandoFicha.set(true);
+    const datos = {
+      grupoSanguineo: this.grupoSanguineoInput(),
+      colorOjos: this.colorOjosInput().trim() || 'Castaño',
+      diasVacacionesAnuales: Number(this.diasVacacionesInput()),
+    };
+
+    const res = await this.usuarioRepository.actualizarFichaPersonal(usr.id, usr.email, datos);
+    this.guardandoFicha.set(false);
+
+    if (res.exito) {
+      this.authService.usuario.update((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          grupoSanguineo: datos.grupoSanguineo as any,
+          colorOjos: datos.colorOjos,
+          diasVacacionesAnuales: datos.diasVacacionesAnuales,
+        };
+      });
+      this.editandoFicha.set(false);
+      this.mensajeOperacion.set({
+        tipo: 'exito',
+        texto: '¡Ficha personal y médica actualizada y guardada exitosamente en la base de datos!',
+      });
+    } else {
+      this.mensajeOperacion.set({
+        tipo: 'error',
+        texto: res.mensaje || 'Error al actualizar los datos en la base de datos.',
+      });
+    }
   }
 
   /**
@@ -77,6 +159,239 @@ export class PerfilComponent implements OnInit {
 
   onCerrarSesion(): void {
     this.authService.logout();
+  }
+
+  /**
+   * Carga el historial de compras y entradas del usuario desde Supabase DB.
+   */
+  async cargarComprasUsuario(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+
+    this.cargandoCompras.set(true);
+    const compras = await this.compraRepository.obtenerComprasPorUsuario(usr.id);
+    this.comprasUsuario.set(compras);
+    this.cargandoCompras.set(false);
+  }
+
+  /**
+   * Abre el modal de visualización del Ticket Digital con su Código QR real matricial.
+   */
+  async onVerTicketQr(compra: CompraUsuarioItem): Promise<void> {
+    this.ticketModalActivo.set(compra);
+    this.ticketQrDataUrl.set('');
+
+    try {
+      const qrLib: any = QRCode;
+      const fn = qrLib.toDataURL || qrLib.default?.toDataURL;
+      const dataUrl = await fn(compra.codigoQr, {
+        width: 220,
+        margin: 1,
+        color: {
+          dark: '#000000',
+          light: '#ffffff',
+        },
+      });
+      this.ticketQrDataUrl.set(dataUrl);
+    } catch (e) {
+      console.warn('PerfilComponent: Usando fallback para renderizar QR:', e);
+      this.ticketQrDataUrl.set(
+        `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(compra.codigoQr)}`
+      );
+    }
+  }
+
+  onCerrarModalTicket(): void {
+    this.ticketModalActivo.set(null);
+    this.ticketQrDataUrl.set('');
+  }
+
+  /**
+   * Cancela una compra futura liberando butacas y reintegrando el dinero a saldo_credito.
+   */
+  async onCancelarCompra(compra: CompraUsuarioItem): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+
+    const confirmacion = confirm(`¿Estás seguro de que deseas cancelar tu compra para "${compra.peliculaTitulo}"? Se te reembolsarán $${compra.montoTotal.toLocaleString('es-AR')} ARS a tu Billetera Virtual.`);
+    if (!confirmacion) return;
+
+    this.cancelandoCompraId.set(compra.id);
+    const res = await this.compraRepository.cancelarCompra(compra.id, usr.id);
+    this.cancelandoCompraId.set(null);
+
+    if (res.exito) {
+      if (res.nuevoSaldo !== undefined) {
+        const saldoActualizado = res.nuevoSaldo;
+        this.authService.usuario.update((prev) =>
+          prev ? { ...prev, saldoCredito: saldoActualizado, saldoBilletera: saldoActualizado } : null
+        );
+      }
+      this.mensajeOperacion.set({
+        tipo: 'exito',
+        texto: res.mensaje,
+      });
+      await this.cargarComprasUsuario();
+      await this.cargarHistorial();
+    } else {
+      this.mensajeOperacion.set({
+        tipo: 'error',
+        texto: res.mensaje,
+      });
+    }
+  }
+
+  /**
+   * Genera y descarga directamente un archivo PDF oficial del Ticket Digital (sin abrir pestaña nueva).
+   */
+  async onDescargarPdf(compra: CompraUsuarioItem): Promise<void> {
+    try {
+      // 1. Obtener o generar código QR en Base64
+      let qrUrl = this.ticketQrDataUrl();
+      if (!qrUrl || !qrUrl.startsWith('data:image')) {
+        const qrLib: any = QRCode;
+        const fn = qrLib.toDataURL || qrLib.default?.toDataURL;
+        qrUrl = await fn(compra.codigoQr, {
+          width: 200,
+          margin: 1,
+          color: { dark: '#000000', light: '#ffffff' },
+        });
+      }
+
+      // 2. Inicializar documento PDF con dimensiones de Ticket Mobile/Print (105mm x 175mm)
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: [105, 175],
+      });
+
+      // Fondo oscuro Cinema Black
+      doc.setFillColor(15, 23, 42); // #0f172a
+      doc.rect(0, 0, 105, 175, 'F');
+
+      // Borde exterior dorado
+      doc.setDrawColor(245, 197, 24); // #f5c518
+      doc.setLineWidth(0.8);
+      doc.roundedRect(4, 4, 97, 167, 3, 3, 'S');
+
+      // Membrete Oficial
+      doc.setTextColor(245, 197, 24);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('✦ LUMINA CINE', 52.5, 13, { align: 'center' });
+
+      doc.setTextColor(148, 163, 184); // #94a3b8
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.text('COMPROBANTE OFICIAL DE ENTRADA DIGITAL (RF-06 / RN-10)', 52.5, 18, { align: 'center' });
+
+      // Línea divisoria superior
+      doc.setDrawColor(255, 255, 255);
+      doc.setLineWidth(0.2);
+      doc.line(10, 21, 95, 21);
+
+      // Marco contenedor blanco para el código QR
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(30, 24, 45, 45, 2, 2, 'F');
+
+      // Insertar imagen del código QR
+      if (qrUrl.startsWith('data:image')) {
+        doc.addImage(qrUrl, 'PNG', 31, 25, 43, 43);
+      }
+
+      // Código alfanumérico debajo del QR
+      doc.setTextColor(245, 197, 24);
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(9.5);
+      doc.text(compra.codigoQr, 52.5, 74, { align: 'center' });
+
+      doc.setTextColor(148, 163, 184);
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(6.5);
+      doc.text('Escanear en la puerta de la sala para acceder', 52.5, 78, { align: 'center' });
+
+      // Cuadro de Detalles del Ticket
+      doc.setFillColor(30, 41, 59); // #1e293b
+      doc.roundedRect(8, 82, 89, 72, 2, 2, 'F');
+      doc.setDrawColor(245, 197, 24);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(8, 82, 89, 72, 2, 2, 'S');
+
+      let currentY = 88;
+      const stepY = 7;
+
+      // Película
+      doc.setTextColor(245, 197, 24);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.text('PELICULA:', 11, currentY);
+      doc.setTextColor(255, 255, 255);
+      const tituloCortado = doc.splitTextToSize(compra.peliculaTitulo, 65);
+      doc.text(tituloCortado, 32, currentY);
+
+      currentY += stepY;
+      // Sala
+      doc.setTextColor(245, 197, 24);
+      doc.text('SALA:', 11, currentY);
+      doc.setTextColor(255, 255, 255);
+      doc.text(compra.salaNombre, 32, currentY);
+
+      currentY += stepY;
+      // Función
+      doc.setTextColor(245, 197, 24);
+      doc.text('FUNCION:', 11, currentY);
+      doc.setTextColor(255, 255, 255);
+      doc.text(compra.horario || 'Programada', 32, currentY);
+
+      currentY += stepY;
+      // Butacas
+      const butacasTxt = compra.entradas.map((e) => e.codigoButaca).join(', ') || 'N/A';
+      doc.setTextColor(245, 197, 24);
+      doc.text(`BUTACAS (${compra.entradas.length}):`, 11, currentY);
+      doc.setTextColor(52, 211, 153); // #34d399 emerald
+      doc.text(doc.splitTextToSize(butacasTxt, 55), 37, currentY);
+
+      currentY += stepY;
+      // Candy Bar (si tiene)
+      if (compra.itemsCandy && compra.itemsCandy.length > 0) {
+        const candyTxt = compra.itemsCandy.map((c) => `${c.cantidad}x ${c.producto}`).join(' | ');
+        doc.setTextColor(245, 197, 24);
+        doc.text('CANDY BAR:', 11, currentY);
+        doc.setTextColor(244, 114, 182); // #f472b6 pink
+        doc.text(doc.splitTextToSize(candyTxt, 60), 32, currentY);
+        currentY += stepY;
+      }
+
+      // Total Abonado
+      doc.setTextColor(245, 197, 24);
+      doc.text('TOTAL ABONADO:', 11, currentY);
+      doc.setTextColor(52, 211, 153);
+      doc.text(`$${compra.montoTotal.toLocaleString('es-AR')} ARS (${compra.medioPago})`, 40, currentY);
+
+      currentY += stepY;
+      // Estado
+      doc.setTextColor(245, 197, 24);
+      doc.text('ESTADO:', 11, currentY);
+      doc.setTextColor(255, 255, 255);
+      doc.text(compra.estadoQr.toUpperCase(), 32, currentY);
+
+      // Pie de Página
+      doc.setTextColor(148, 163, 184);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6);
+      doc.text('Valido solo para la fecha y horario indicados. Lumina Cine S.A.', 52.5, 162, { align: 'center' });
+
+      // 3. Descarga Directa Automática de Archivo PDF (Sin abrir pestaña nueva)
+      doc.save(`Ticket_Lumina_${compra.codigoQr}.pdf`);
+
+      this.mensajeOperacion.set({
+        tipo: 'exito',
+        texto: `¡Ticket oficial Ticket_Lumina_${compra.codigoQr}.pdf descargado exitosamente!`,
+      });
+    } catch (e: any) {
+      console.error('PerfilComponent: Error al generar PDF con jsPDF:', e);
+      alert('Error al generar el archivo PDF. Intente nuevamente.');
+    }
   }
 }
 

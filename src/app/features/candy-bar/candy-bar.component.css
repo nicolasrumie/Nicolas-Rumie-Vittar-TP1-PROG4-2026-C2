@@ -613,6 +613,8 @@
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
+  overflow-y: auto;
+  box-sizing: border-box;
 }
 
 .modal-dialog-confirmacion {
@@ -815,26 +817,30 @@
 .receipt-card {
   background: #1e2333;
   width: 100%;
-  max-width: 550px;
-  border-radius: 24px;
+  max-width: 520px;
+  max-height: calc(100vh - 2.5rem);
+  overflow-y: auto;
+  border-radius: 20px;
   border: 2px solid var(--color-success);
   box-shadow: 0 35px 70px rgba(0, 0, 0, 0.9);
-  padding: 2.2rem;
+  padding: 1.6rem 2rem;
   color: var(--text-primary);
   text-align: center;
+  margin: auto;
+  box-sizing: border-box;
 }
 
 .receipt-icon-check {
-  width: 70px;
-  height: 70px;
+  width: 54px;
+  height: 54px;
   background: var(--color-success-bg);
   border: 2px solid var(--color-success);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2.2rem;
-  margin: 0 auto 1.2rem auto;
+  font-size: 1.8rem;
+  margin: 0 auto 0.8rem auto;
   color: var(--color-success);
 }
 
@@ -1032,40 +1038,78 @@
 }
 
 .receipt-subtitle {
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   color: var(--text-secondary);
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.8rem;
 }
 
 .receipt-qr-box {
   background: #ffffff;
-  padding: 1.2rem;
-  border-radius: 16px;
-  display: inline-block;
-  margin-bottom: 1.5rem;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 1rem;
   box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+  border: 2px solid var(--color-gold);
+}
+
+.receipt-qr-real-img {
+  width: 145px;
+  height: 145px;
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 6px;
+}
+
+.qr-loading-box {
+  width: 145px;
+  height: 145px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #f1f5f9;
+  border-radius: 6px;
+  color: #475569;
+  font-size: 0.8rem;
+  gap: 0.4rem;
+}
+
+.qr-loading-spinner {
+  font-size: 1.8rem;
+  animation: spin 1.5s linear infinite;
 }
 
 .receipt-qr-code-text {
   display: block;
   font-family: monospace;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 800;
   color: #0f172a;
-  margin-top: 0.4rem;
+  margin-top: 0.6rem;
+  letter-spacing: 0.5px;
+}
+
+.receipt-qr-hint {
+  font-size: 0.72rem;
+  color: #64748b;
+  margin-top: 0.2rem;
+  font-weight: 600;
 }
 
 .receipt-details-list {
   background: rgba(255,255,255,0.03);
   border: var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 1.2rem;
+  padding: 0.85rem 1.1rem;
   text-align: left;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-bottom: 1.8rem;
+  gap: 0.35rem;
+  margin-bottom: 1.2rem;
 }
 
 .receipt-detail-item {
@@ -1092,13 +1136,13 @@
 
 .btn-receipt-finish {
   width: 100%;
-  padding: 1rem;
+  padding: 0.85rem;
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   color: #ffffff;
   border: none;
   border-radius: 30px;
   font-weight: 900;
-  font-size: 1rem;
+  font-size: 0.95rem;
   cursor: pointer;
   box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);
   transition: all var(--transition-fast);

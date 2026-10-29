@@ -51,17 +51,33 @@ export class HighlightButacaDirective implements OnChanges {
     this.renderer.removeClass(elemento, 'seat-vip');
     this.renderer.removeClass(elemento, 'seat-libre');
     this.renderer.removeClass(elemento, 'seat-ocupada');
+    this.renderer.removeClass(elemento, 'seat-seleccionada');
     this.renderer.removeClass(elemento, 'seat-bloqueada');
+    this.renderer.removeClass(elemento, 'seat-bloqueada_temporal');
+    this.renderer.removeClass(elemento, 'estado-bloqueada');
+    this.renderer.removeClass(elemento, 'tipo-accesible');
+    this.renderer.removeClass(elemento, 'tipo-vip');
+    this.renderer.removeClass(elemento, 'estado-seleccionada');
+    this.renderer.removeClass(elemento, 'estado-ocupada');
 
     // Aplicación de clases según categoría
     this.renderer.addClass(elemento, `seat-${this.tipo}`);
     this.renderer.addClass(elemento, `seat-${this.estado}`);
+    if (this.tipo === 'accesible') this.renderer.addClass(elemento, 'tipo-accesible');
+    if (this.tipo === 'vip') this.renderer.addClass(elemento, 'tipo-vip');
+    if (this.estado === 'seleccionada') this.renderer.addClass(elemento, 'estado-seleccionada');
+    if (this.estado === 'ocupada') this.renderer.addClass(elemento, 'estado-ocupada');
+    if (this.estado === 'bloqueada_temporal') {
+      this.renderer.addClass(elemento, 'seat-bloqueada');
+      this.renderer.addClass(elemento, 'estado-bloqueada');
+    }
 
     // Atributos de accesibilidad ARIA
+    const textoEstado = this.estado === 'bloqueada_temporal' ? 'bloqueada temporalmente por otro usuario' : this.estado;
     this.renderer.setAttribute(
       elemento,
       'aria-label',
-      `Asiento ${this.tipo}, estado: ${this.estado}`
+      `Butaca ${this.tipo.toUpperCase()}, estado: ${textoEstado}`
     );
   }
 }

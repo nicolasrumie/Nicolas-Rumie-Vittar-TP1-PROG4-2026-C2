@@ -239,6 +239,12 @@
   box-shadow: 0 0 8px #ffffff;
 }
 
+.legend-box.bloqueada {
+  background-color: rgba(249, 115, 22, 0.35);
+  border: 1px solid #f97316;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.5);
+}
+
 .legend-box.ocupada {
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -331,6 +337,29 @@
   font-weight: 900;
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
   transform: scale(1.1);
+}
+
+.seat-btn.seat-bloqueada,
+.seat-btn.estado-bloqueada,
+.seat-btn.seat-bloqueada_temporal {
+  background-color: rgba(249, 115, 22, 0.25) !important;
+  border-color: #f97316 !important;
+  color: #fb923c !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  animation: pulse-bloqueada 2s infinite ease-in-out;
+}
+
+@keyframes pulse-bloqueada {
+  0% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(249, 115, 22, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+  }
 }
 
 .seat-btn.estado-ocupada {
@@ -455,3 +484,61 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+
+/* RN-06: BANNER FLOTANTE DE BUTACA AISLADA */
+.alert-aislada-floating {
+  position: fixed;
+  bottom: 6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: rgba(239, 68, 68, 0.95);
+  color: #ffffff;
+  padding: 0.75rem 1.4rem;
+  border-radius: 30px;
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.5);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  z-index: 1000;
+  font-weight: 700;
+  font-size: 0.9rem;
+  animation: slideUpFade 0.25s ease-out;
+}
+
+.alert-aislada-text {
+  letter-spacing: 0.3px;
+}
+
+.btn-close-alert {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-weight: 900;
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 0 0.3rem;
+}
+
+/* RN-01: BANNER DE ADVERTENCIA ETARIA */
+.alerta-etaria-banner {
+  background-color: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  color: #fde68a;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  margin: 0.8rem 0;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 15px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+

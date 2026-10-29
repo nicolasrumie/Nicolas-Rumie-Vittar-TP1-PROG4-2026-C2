@@ -28,20 +28,23 @@ import { Router } from '@angular/router';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { FuncionRepository, FuncionItem } from '../../core/repositories/funcion.repository';
 import { AuthService } from '../../core/services/auth.service';
+import { ResenaService } from '../../core/services/resena.service';
 import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
+import { RestrictEdadDirective } from '../../shared/directives/restrict-edad.directive';
 
 @Component({
   selector: 'app-cartelera',
   standalone: true,
-  imports: [CommonModule, FormsModule, DuracionPipe, HeaderComponent, PrecioArsPipe],
+  imports: [CommonModule, FormsModule, DuracionPipe, HeaderComponent, PrecioArsPipe, RestrictEdadDirective],
   templateUrl: './cartelera.component.html',
   styleUrl: './cartelera.component.css',
 })
 export class CarteleraComponent {
   readonly peliculaService = inject(PeliculaService);
   readonly authService = inject(AuthService);
+  readonly resenaService = inject(ResenaService);
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly router = inject(Router);
 
@@ -129,27 +132,103 @@ export class CarteleraComponent {
     this.limiteVisibles.set(8);
   }
 
-  // ESTADO Y MODAL DE FUNCIONES PROGRAMADAS (IMAGEN 1)
+  // ESTADO Y MODAL DE FUNCIONES Y RESEÑAS
   modalFuncionesAbierto = signal<boolean>(false);
   peliculaSeleccionadaModal = signal<PeliculaCompleta | null>(null);
   funcionesPeliculaModal = signal<FuncionItem[]>([]);
+  pestanaModal = signal<'funciones' | 'resenas'>('funciones');
 
-  async abrirModalFunciones(peli: PeliculaCompleta): Promise<void> {
+  // Formulario interactivo de reseña
+  nuevaCalificacion = signal<number>(5);
+  calificacionHover = signal<number>(0);
+  nuevoComentario = signal<string>('');
+  mensajeResena = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+  guardandoResena = signal<boolean>(false);
+
+  async abrirModalFunciones(peli: PeliculaCompleta, pestana: 'funciones' | 'resenas' = 'funciones'): Promise<void> {
     this.peliculaSeleccionadaModal.set(peli);
+    this.pestanaModal.set(pestana);
+    this.mensajeResena.set(null);
 
+    // Cargar funciones
     const todas = await this.funcionRepository.obtenerFunciones();
     const filtradas = todas.filter(
       (f) =>
         (f.peliculaId && f.peliculaId === peli.id) ||
         (f.peliculaTitulo && peli.titulo && f.peliculaTitulo.toLowerCase().trim() === peli.titulo.toLowerCase().trim())
     );
-
     this.funcionesPeliculaModal.set(filtradas);
+
+    // Cargar reseñas de la película
+    await this.resenaService.cargarResenasDePelicula(peli.id, peli.titulo);
+
+    // Si el usuario ya tenía una reseña, pre-cargar el formulario para que pueda editarla
+    const propia = this.resenaService.resenaPropia();
+    if (propia) {
+      this.nuevaCalificacion.set(propia.calificacion);
+      this.nuevoComentario.set(propia.comentario);
+    } else {
+      this.nuevaCalificacion.set(5);
+      this.nuevoComentario.set('');
+    }
+
     this.modalFuncionesAbierto.set(true);
+  }
+
+  abrirModalResenas(peli: PeliculaCompleta): void {
+    this.abrirModalFunciones(peli, 'resenas');
+  }
+
+  cambiarPestanaModal(pestana: 'funciones' | 'resenas'): void {
+    this.pestanaModal.set(pestana);
+  }
+
+  setHoverCalificacion(n: number): void {
+    this.calificacionHover.set(n);
+  }
+
+  setCalificacion(n: number): void {
+    this.nuevaCalificacion.set(n);
+  }
+
+  async onPublicarResena(): Promise<void> {
+    const peli = this.peliculaSeleccionadaModal();
+    if (!peli) return;
+
+    this.guardandoResena.set(true);
+    this.mensajeResena.set(null);
+
+    const res = await this.resenaService.publicarResena(
+      peli.id,
+      this.nuevaCalificacion(),
+      this.nuevoComentario(),
+      peli.titulo
+    );
+
+    this.guardandoResena.set(false);
+    if (res.exito) {
+      this.mensajeResena.set({ tipo: 'exito', texto: res.mensaje });
+    } else {
+      this.mensajeResena.set({ tipo: 'error', texto: res.mensaje });
+    }
+  }
+
+  async onEliminarResena(resenaId: string): Promise<void> {
+    const peli = this.peliculaSeleccionadaModal();
+    if (!peli) return;
+
+    await this.resenaService.eliminarResena(resenaId, peli.id, peli.titulo);
+    this.nuevaCalificacion.set(5);
+    this.nuevoComentario.set('');
+    this.mensajeResena.set({
+      tipo: 'exito',
+      texto: 'Tu reseña fue eliminada con éxito.',
+    });
   }
 
   cerrarModalFunciones(): void {
     this.modalFuncionesAbierto.set(false);
+    this.mensajeResena.set(null);
   }
 
   seleccionarButacasParaFuncion(funcionId: string): void {

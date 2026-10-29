@@ -273,15 +273,15 @@ export class AdminComponent implements OnInit {
         this.mostrarNotificacion('exito', `Película "${f.titulo}" actualizada exitosamente.`);
         this.cerrarModalPelicula();
       } else {
-        this.modalErrorPelicula.set(res.mensaje || 'Error al actualizar película en la base de datos.');
+        this.modalErrorPelicula.set(res.mensaje || 'Error al actualizar la película.');
       }
     } else {
       const res = await this.peliculaService.crearPelicula(payloadPeli);
       if (res.exito) {
-        this.mostrarNotificacion('exito', `Película "${f.titulo}" creada e insertada en la base de datos.`);
+        this.mostrarNotificacion('exito', `Película "${f.titulo}" creada exitosamente.`);
         this.cerrarModalPelicula();
       } else {
-        this.modalErrorPelicula.set(res.mensaje || 'Error al crear la película en Supabase.');
+        this.modalErrorPelicula.set(res.mensaje || 'Error al crear la película.');
       }
     }
   }
@@ -395,18 +395,18 @@ export class AdminComponent implements OnInit {
     if (editId) {
       const res = await this.candyService.actualizarProducto(editId, payloadCandy);
       if (res.exito) {
-        this.mostrarNotificacion('exito', `Producto "${f.nombre}" actualizado en Supabase DB.`);
+        this.mostrarNotificacion('exito', `Producto "${f.nombre}" actualizado exitosamente.`);
         this.cerrarModalCandy();
       } else {
-        this.modalErrorCandy.set(res.mensaje || 'Error al actualizar producto en Supabase DB.');
+        this.modalErrorCandy.set(res.mensaje || 'Error al actualizar el producto.');
       }
     } else {
       const res = await this.candyService.crearProducto(payloadCandy);
       if (res.exito) {
-        this.mostrarNotificacion('exito', `Producto "${f.nombre}" agregado al Candy Bar en Supabase DB.`);
+        this.mostrarNotificacion('exito', `Producto "${f.nombre}" agregado al Candy Bar exitosamente.`);
         this.cerrarModalCandy();
       } else {
-        this.modalErrorCandy.set(res.mensaje || 'Error al crear producto en Supabase DB.');
+        this.modalErrorCandy.set(res.mensaje || 'Error al crear el producto.');
       }
     }
   }
@@ -467,7 +467,7 @@ export class AdminComponent implements OnInit {
       this.mostrarNotificacion('exito', '¡Función programada exitosamente en la sala!');
       await this.cargarDatosProgramacion();
     } else {
-      this.mostrarNotificacion('error', res.mensaje || 'Error al registrar la función en Supabase DB.');
+      this.mostrarNotificacion('error', res.mensaje || 'Error al registrar la función.');
     }
   }
 

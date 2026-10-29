@@ -14,6 +14,7 @@
  */
 
 import { Injectable, inject, signal, computed } from '@angular/core';
+import { RealtimeChannel } from '@supabase/supabase-js';
 import { CompraRepository } from '../repositories/compra.repository';
 import { FuncionRepository, FuncionItem } from '../repositories/funcion.repository';
 import { CuponRepository, CuponBeneficio } from '../repositories/cupon.repository';
@@ -21,6 +22,7 @@ import { UsuarioRepository } from '../repositories/usuario.repository';
 import { PeliculaService, PeliculaCompleta } from './pelicula.service';
 import { AuthService } from './auth.service';
 import { CandyService } from './candy.service';
+import { SupabaseService } from './supabase.service';
 
 export interface SeatSelection {
   id: string;
@@ -57,6 +59,7 @@ export interface ResumenCompra {
   providedIn: 'root',
 })
 export class CompraService {
+  private readonly supabaseService = inject(SupabaseService);
   private readonly compraRepository = inject(CompraRepository);
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly cuponRepository = inject(CuponRepository);
@@ -64,6 +67,31 @@ export class CompraService {
   private readonly peliculaService = inject(PeliculaService);
   private readonly authService = inject(AuthService);
   private readonly candyService = inject(CandyService);
+
+  /**
+   * Identificador único de sesión por pestaña / ventana de navegador (Session Storage).
+   * Permite distinguir múltiples clientes concurrentes en la misma máquina.
+   */
+  readonly clientSessionId: string = typeof window !== 'undefined' && window.sessionStorage
+    ? (() => {
+        let id = window.sessionStorage.getItem('lumina_client_session_id');
+        if (!id) {
+          id = 'session_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
+          window.sessionStorage.setItem('lumina_client_session_id', id);
+        }
+        return id;
+      })()
+    : 'session_' + Math.random().toString(36).substring(2, 9);
+
+  // Canal Realtime de Supabase (Presence + Broadcast + Postgres Changes)
+  private realtimeChannel: RealtimeChannel | null = null;
+  private canalFuncionId: string | null = null;
+
+  // Butacas bloqueadas temporalmente por otros usuarios en tiempo real (RF-07 / RN-11)
+  readonly butacasBloqueadasPorOtros = signal<Set<string>>(new Set());
+
+  // Butacas ocupadas confirmadas en tiempo real vía postgres_changes
+  readonly butacasOcupadasRealtime = signal<Set<string>>(new Set());
 
   constructor() {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -155,6 +183,12 @@ export class CompraService {
   /**
    * Valida y aplica un código de descuento/cupón.
    */
+  /**
+   * Valida y aplica un código de descuento/cupón cumpliendo con las reglas de negocio docentes:
+   * 1. 'PRIMERACOMPRA': Valida que el usuario tenga 0 compras previas registradas.
+   * 2. 'MAS50' / 'SENIOR50': Valida que el usuario tenga 50+ años (fechaNacimiento) o compra > $50.000 ARS.
+   * 3. Cupones de catálogo leídos desde la tabla 'cupones' de Supabase DB.
+   */
   async aplicarCupon(codigoIngresado: string): Promise<boolean> {
     const cod = (codigoIngresado || '').trim().toUpperCase();
     this.cuponMensaje.set(null);
@@ -164,27 +198,114 @@ export class CompraService {
       return false;
     }
 
-    // 1. Buscar en la base de datos Supabase cupones
-    const cuponesDB = await this.cuponRepository.obtenerTodos();
-    const encontradoDB = cuponesDB.find((c) => c.codigo.toUpperCase() === cod && c.activo);
+    const usr = this.authService.usuario();
 
-    if (encontradoDB) {
+    // 1. REGLA: Cupón de Primera Compra ('PRIMERACOMPRA' - 30% off)
+    if (cod === 'PRIMERACOMPRA') {
+      if (!usr) {
+        this.cuponMensaje.set({
+          tipo: 'error',
+          texto: 'Debés iniciar sesión con tu cuenta para validar el cupón PRIMERACOMPRA.',
+        });
+        return false;
+      }
+
+      try {
+        const { count, error } = await this.supabaseService.clientInstance
+          .from('compras')
+          .select('id', { count: 'exact', head: true })
+          .eq('usuario_id', usr.id);
+
+        if (!error && count && count > 0) {
+          this.cuponMensaje.set({
+            tipo: 'error',
+            texto: 'El cupón PRIMERACOMPRA es exclusivo para nuevos clientes que realizan su primera compra.',
+          });
+          return false;
+        }
+      } catch (err) {
+        console.warn('CompraService: Error al verificar historial de compras para PRIMERACOMPRA:', err);
+      }
+
       this.cuponAplicado.set({
-        id: encontradoDB.id,
-        codigo: encontradoDB.codigo,
-        descripcion: encontradoDB.descripcion,
-        porcentajeDescuento: encontradoDB.porcentajeDescuento,
+        codigo: 'PRIMERACOMPRA',
+        descripcion: 'Descuento 30% de Bienvenida - Primera Compra',
+        porcentajeDescuento: 30,
       });
       this.cuponMensaje.set({
         tipo: 'exito',
-        texto: `¡Cupón ${encontradoDB.codigo} aplicado! ${encontradoDB.porcentajeDescuento}% de descuento.`,
+        texto: '¡Cupón PRIMERACOMPRA aplicado! 30% de descuento en tu primera compra en Lúmina Cine.',
       });
       return true;
     }
 
-    // 2. Códigos predeterminados de la plataforma
+    // 2. REGLA: Cupón +50 Años o Compras Mayores a $50.000 ARS ('MAS50' o 'SENIOR50' - 25% off)
+    if (cod === 'MAS50' || cod === 'SENIOR50') {
+      let cumpleEdad = false;
+      let edadCalculada = 0;
+
+      if (usr?.fechaNacimiento) {
+        const fn = new Date(usr.fechaNacimiento);
+        if (!isNaN(fn.getTime())) {
+          const hoy = new Date();
+          edadCalculada = hoy.getFullYear() - fn.getFullYear();
+          const m = hoy.getMonth() - fn.getMonth();
+          if (m < 0 || (m === 0 && hoy.getDate() < fn.getDate())) {
+            edadCalculada--;
+          }
+          cumpleEdad = edadCalculada >= 50;
+        }
+      }
+
+      const montoActual = this.subtotalSinDescuentoArs();
+      const cumpleMonto = montoActual >= 50000;
+
+      if (!cumpleEdad && !cumpleMonto) {
+        this.cuponMensaje.set({
+          tipo: 'error',
+          texto: `El cupón ${cod} requiere tener 50 años o más (según tu fecha de nacimiento) o un monto de compra superior a $50.000 ARS. Subtotal actual: $${montoActual.toLocaleString('es-AR')}.`,
+        });
+        return false;
+      }
+
+      const motivo = cumpleEdad ? `Beneficio Senior (${edadCalculada} años)` : `Beneficio Compra Mayor a $50.000 ARS ($${montoActual.toLocaleString('es-AR')})`;
+      this.cuponAplicado.set({
+        codigo: cod,
+        descripcion: `Descuento 25% Especial: ${motivo}`,
+        porcentajeDescuento: 25,
+      });
+      this.cuponMensaje.set({
+        tipo: 'exito',
+        texto: `¡Cupón ${cod} aplicado exitosamente! 25% de descuento (${motivo}).`,
+      });
+      return true;
+    }
+
+    // 3. Buscar en la base de datos Supabase cupones
+    try {
+      const cuponesDB = await this.cuponRepository.obtenerTodos();
+      const encontradoDB = cuponesDB.find((c) => c.codigo.toUpperCase() === cod && c.activo);
+
+      if (encontradoDB) {
+        this.cuponAplicado.set({
+          id: encontradoDB.id,
+          codigo: encontradoDB.codigo,
+          descripcion: encontradoDB.descripcion,
+          porcentajeDescuento: encontradoDB.porcentajeDescuento,
+        });
+        this.cuponMensaje.set({
+          tipo: 'exito',
+          texto: `¡Cupón ${encontradoDB.codigo} aplicado! ${encontradoDB.porcentajeDescuento}% de descuento.`,
+        });
+        return true;
+      }
+    } catch (dbErr) {
+      console.warn('CompraService: Error consultando cupones en Supabase DB:', dbErr);
+    }
+
+    // 4. Códigos predeterminados de la plataforma
     const codigosFijos: Record<string, { porcentaje: number; desc: string }> = {
-      LUMINA10: { porcentaje: 10, desc: 'Descuento 10% en tu compra' },
+      LUMINA10: { porcentaje: 10, desc: 'Descuento 10% en tu compra general' },
       ESTRENO20: { porcentaje: 20, desc: 'Descuento 20% Especial Estrenos' },
       VIP50: { porcentaje: 50, desc: 'Descuento 50% Especial VIP' },
       CANDY30: { porcentaje: 30, desc: 'Descuento 30% Combo Candy' },
@@ -338,18 +459,34 @@ export class CompraService {
           }
         }
 
-        // Actualizar balance de puntos en la sesión reactiva del usuario logueado
+        // Actualizar balance de puntos en la base de datos y en la sesión reactiva del usuario
         if (!esInvitado && usuario) {
-          const nuevosPuntos = Math.max(0, (usuario.puntosFidelidad || 0) - ptsUsados + puntosOtorgados);
-          this.authService.actualizarPuntosUsuarioLocal(nuevosPuntos);
-          if (ptsUsados > 0) {
-            await this.usuarioRepository.canjearPuntos(
+          const puntosPrevios = usuario.puntosFidelidad ?? 0;
+          const nuevosPuntos = Math.max(0, puntosPrevios - ptsUsados + puntosOtorgados);
+
+          // 1. Persistir directamente en la tabla perfiles de Supabase DB
+          await this.usuarioRepository.actualizarPuntosUsuario(usuario.id, nuevosPuntos);
+
+          // 2. Registrar movimientos contables en historial_puntos
+          if (puntosOtorgados > 0) {
+            await this.usuarioRepository.registrarMovimientoPuntos(
               usuario.id,
-              usuario.puntosFidelidad || 0,
-              ptsUsados,
-              `Canje en Compra de Entradas / Candy`
+              'acreditacion',
+              puntosOtorgados,
+              `Compra de Entradas (${butacas.length}) y Candy Bar`
             );
           }
+          if (ptsUsados > 0) {
+            await this.usuarioRepository.registrarMovimientoPuntos(
+              usuario.id,
+              'canje',
+              ptsUsados,
+              `Canje de Puntos en Compra de Entradas / Candy`
+            );
+          }
+
+          // 3. Actualizar la sesión reactiva del usuario logueado
+          this.authService.actualizarPuntosUsuarioLocal(nuevosPuntos);
         }
 
         // Generar Resumen de Compra Exitosa
@@ -395,10 +532,236 @@ export class CompraService {
     }
   }
 
+  // Mapeo en memoria de sesiones activas concurrentes y sus butacas bloqueadas
+  private readonly sesionesBloqueos = new Map<string, string[]>();
+
+  private recalcularButacasBloqueadas(): void {
+    const todos = new Set<string>();
+    for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
+      if (sessId !== this.clientSessionId && Array.isArray(seats)) {
+        for (const s of seats) {
+          if (typeof s === 'string') todos.add(s);
+        }
+      }
+    }
+    this.butacasBloqueadasPorOtros.set(todos);
+  }
+
+  /**
+   * Conecta al canal Realtime de Supabase para la función activa (Sincronización en vivo y Presence).
+   * RN-07 / RF-07: Sincronización en tiempo real de butacas bloqueadas y ocupadas.
+   */
+  async conectarRealtimeSala(funcionId: string): Promise<void> {
+    if (this.realtimeChannel && this.canalFuncionId === funcionId) {
+      return;
+    }
+
+    if (this.realtimeChannel) {
+      await this.liberarSeleccionYDesconectar();
+    }
+
+    this.canalFuncionId = funcionId;
+    this.sesionesBloqueos.clear();
+    this.butacasBloqueadasPorOtros.set(new Set());
+
+    const nombreCanal = `sala_funcion_${funcionId}`;
+    const channel = this.supabaseService.clientInstance.channel(nombreCanal, {
+      config: {
+        presence: { key: this.clientSessionId },
+        broadcast: { self: false },
+      },
+    });
+
+    const sincronizarPresenceState = () => {
+      const state = channel.presenceState();
+      const activas = new Set(Object.keys(state));
+
+      // Limpiar sesiones que ya no figuran en presenceState
+      for (const k of this.sesionesBloqueos.keys()) {
+        if (!activas.has(k) && k !== this.clientSessionId) {
+          this.sesionesBloqueos.delete(k);
+        }
+      }
+
+      for (const [key, presences] of Object.entries(state)) {
+        if (key !== this.clientSessionId && Array.isArray(presences) && presences.length > 0) {
+          const ultimo = presences[presences.length - 1] as any;
+          if (Array.isArray(ultimo?.selectedSeats)) {
+            if (ultimo.selectedSeats.length > 0) {
+              this.sesionesBloqueos.set(key, ultimo.selectedSeats);
+            } else {
+              this.sesionesBloqueos.delete(key);
+            }
+          }
+        }
+      }
+
+      this.recalcularButacasBloqueadas();
+    };
+
+    // 1. Sincronización de Presence (bloqueos temporales en vivo de otros usuarios)
+    channel.on('presence', { event: 'sync' }, () => {
+      sincronizarPresenceState();
+    });
+
+    channel.on('presence', { event: 'join' }, () => {
+      sincronizarPresenceState();
+    });
+
+    channel.on('presence', { event: 'leave' }, (event: any) => {
+      if (event?.key && event.key !== this.clientSessionId) {
+        this.sesionesBloqueos.delete(event.key);
+      }
+      sincronizarPresenceState();
+    });
+
+    // 2. Broadcast de selección en tiempo real (instantáneo con 0ms de delay)
+    channel.on('broadcast', { event: 'seat_change' }, (event: any) => {
+      const payload = event?.payload;
+      if (payload && payload.sessionId && payload.sessionId !== this.clientSessionId) {
+        if (Array.isArray(payload.selectedSeats) && payload.selectedSeats.length > 0) {
+          this.sesionesBloqueos.set(payload.sessionId, payload.selectedSeats);
+        } else {
+          this.sesionesBloqueos.delete(payload.sessionId);
+        }
+        this.recalcularButacasBloqueadas();
+      }
+    });
+
+    // 3. Postgres Changes en tiempo real (cuando se confirman compras en DB)
+    channel
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'entradas' },
+        (payload: any) => {
+          const row = payload?.new;
+          if (row && (row.funcion_id === funcionId || !row.funcion_id)) {
+            const cod = row.codigo_butaca || row.asiento_codigo;
+            if (cod) {
+              this.butacasOcupadasRealtime.update((prev) => new Set([...prev, cod]));
+              for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
+                this.sesionesBloqueos.set(sessId, seats.filter((s) => s !== cod));
+              }
+              this.recalcularButacasBloqueadas();
+            }
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'butacas' },
+        (payload: any) => {
+          const row = payload?.new;
+          if (row && (row.funcion_id === funcionId || !row.funcion_id)) {
+            const cod = row.codigo || (row.numero_fila && row.numero_columna ? `${row.numero_fila}${row.numero_columna}` : null);
+            if (cod && (row.estado === 'ocupada' || row.reservada)) {
+              this.butacasOcupadasRealtime.update((prev) => new Set([...prev, cod]));
+              for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
+                this.sesionesBloqueos.set(sessId, seats.filter((s) => s !== cod));
+              }
+              this.recalcularButacasBloqueadas();
+            }
+          }
+        }
+      );
+
+    channel.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        const seleccionActual = this.butacasSeleccionadas().map((b) => b.codigo);
+        try {
+          await channel.track({
+            sessionId: this.clientSessionId,
+            selectedSeats: seleccionActual,
+          });
+        } catch (e) {
+          console.warn('Realtime: Error al trackear presencia inicial:', e);
+        }
+      }
+    });
+
+    this.realtimeChannel = channel;
+  }
+
+  /**
+   * Comunica la selección activa en tiempo real a los demás clientes conectados.
+   */
+  async sincronizarSeleccionRealtime(asientosCodigos: string[]): Promise<void> {
+    if (this.realtimeChannel) {
+      try {
+        await this.realtimeChannel.track({
+          sessionId: this.clientSessionId,
+          selectedSeats: asientosCodigos,
+        });
+        await this.realtimeChannel.send({
+          type: 'broadcast',
+          event: 'seat_change',
+          payload: {
+            sessionId: this.clientSessionId,
+            selectedSeats: asientosCodigos,
+          },
+        });
+      } catch (e) {
+        console.warn('Realtime: Error al sincronizar selección:', e);
+      }
+    }
+  }
+
+  /**
+   * Libera de forma inmediata las butacas seleccionadas no compradas y desconecta el canal.
+   */
+  async liberarSeleccionYDesconectar(): Promise<void> {
+    if (this.realtimeChannel) {
+      try {
+        await this.realtimeChannel.send({
+          type: 'broadcast',
+          event: 'seat_change',
+          payload: {
+            sessionId: this.clientSessionId,
+            selectedSeats: [],
+          },
+        });
+        await this.realtimeChannel.track({
+          sessionId: this.clientSessionId,
+          selectedSeats: [],
+        });
+        this.realtimeChannel.untrack();
+        this.supabaseService.clientInstance.removeChannel(this.realtimeChannel);
+      } catch (e) {
+        // Ignorar
+      }
+    }
+    this.realtimeChannel = null;
+    this.canalFuncionId = null;
+    this.sesionesBloqueos.clear();
+    this.butacasBloqueadasPorOtros.set(new Set());
+    this.butacasSeleccionadas.set([]);
+    this.puntosUsados.set(0);
+    this.removerCupon();
+  }
+
+  /**
+   * Desconecta del canal Realtime y libera los bloqueos temporales.
+   */
+  desconectarRealtimeSala(): void {
+    if (this.realtimeChannel) {
+      try {
+        this.realtimeChannel.untrack();
+        this.supabaseService.clientInstance.removeChannel(this.realtimeChannel);
+      } catch (e) {
+        // Ignorar
+      }
+      this.realtimeChannel = null;
+      this.canalFuncionId = null;
+      this.sesionesBloqueos.clear();
+      this.butacasBloqueadasPorOtros.set(new Set());
+    }
+  }
+
   /**
    * Cierra el Modal de Éxito de Compra y resetea la sesión.
    */
   cerrarResumenExito(): void {
+    this.desconectarRealtimeSala();
     this.resumenCompraExitosa.set(null);
     this.butacasSeleccionadas.set([]);
     this.funcionActiva.set(null);

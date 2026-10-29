@@ -57,6 +57,121 @@
       </div>
     </div>
 
+    <!-- Sección de Mis Compras y Entradas Digitales (Tickets QR) -->
+    <section class="compras-section">
+      <div class="section-title-group">
+        <div class="title-with-badge">
+          <h3>🎟️ Mis Compras y Entradas Digitales</h3>
+          <span class="badge-count" *ngIf="comprasUsuario().length > 0">{{ comprasUsuario().length }}</span>
+        </div>
+        <p>Accedé a tus tickets oficiales con código QR para ingresar a la sala o gestionar tus reservas.</p>
+      </div>
+
+      <div *ngIf="cargandoCompras()" class="loading-state">
+        Cargando tus entradas y tickets digitales...
+      </div>
+
+      <!-- Grid de Compras -->
+      <div *ngIf="!cargandoCompras() && comprasUsuario().length > 0" class="compras-grid">
+        <div *ngFor="let c of comprasUsuario()" class="compra-card" [class.compra-card-cancelada]="c.estadoQr === 'cancelada'">
+          <div class="compra-card-header">
+            <div class="compra-movie-info">
+              <h4 class="compra-movie-title">{{ c.peliculaTitulo }}</h4>
+              <span class="compra-sala-tag">📍 {{ c.salaNombre }}</span>
+            </div>
+            <span 
+              class="badge-status-qr"
+              [class.status-valido]="c.estadoQr === 'valido'"
+              [class.status-escaneado]="c.estadoQr === 'escaneado'"
+              [class.status-cancelada]="c.estadoQr === 'cancelada'"
+            >
+              {{ c.estadoQr === 'valido' ? '✓ Entrada Válida' : (c.estadoQr === 'escaneado' ? '✓ Ya Utilizada' : '✖ Cancelada') }}
+            </span>
+          </div>
+
+          <div class="compra-card-body">
+            <div class="compra-detail-row">
+              <span class="detail-label">🕒 Función:</span>
+              <span class="detail-value">{{ c.horario || 'Función Programada' }}</span>
+            </div>
+
+            <div class="compra-detail-row">
+              <span class="detail-label">💺 Butacas ({{ c.entradas.length }}):</span>
+              <div class="seat-badges-wrap">
+                <span *ngFor="let ent of c.entradas" class="seat-badge-pill">{{ ent.codigoButaca }}</span>
+              </div>
+            </div>
+
+            <div *ngIf="c.itemsCandy && c.itemsCandy.length > 0" class="compra-detail-row">
+              <span class="detail-label">🍿 Candy Bar:</span>
+              <div class="candy-items-list">
+                <span *ngFor="let item of c.itemsCandy" class="candy-pill">
+                  {{ item.cantidad }}x {{ item.producto }}
+                </span>
+              </div>
+            </div>
+
+            <div class="compra-detail-row compra-footer-row">
+              <div>
+                <span class="detail-label">Monto Abonado:</span>
+                <span class="compra-monto">{{ c.montoTotal | precioArs }}</span>
+                <span class="compra-medio-tag">({{ c.medioPago }})</span>
+              </div>
+              <div class="compra-fecha-text">
+                Comprado el {{ c.creadoEn | date:'dd/MM/yyyy HH:mm' }}
+              </div>
+            </div>
+          </div>
+
+          <div class="compra-card-actions">
+            <button 
+              type="button" 
+              class="btn-action-qr" 
+              (click)="onVerTicketQr(c)"
+              [disabled]="c.estadoQr === 'cancelada'"
+            >
+              📱 Ver Ticket & QR
+            </button>
+
+            <button 
+              type="button" 
+              class="btn-action-pdf" 
+              (click)="onDescargarPdf(c)"
+              title="Descargar o Imprimir Ticket Oficial"
+            >
+              📥 PDF
+            </button>
+
+            <a 
+              routerLink="/cartelera" 
+              class="btn-action-resena"
+              title="Calificar y opinar sobre esta película en Cartelera"
+            >
+              ⭐ Reseña
+            </a>
+
+            <button 
+              *ngIf="c.puedeCancelar" 
+              type="button" 
+              class="btn-action-cancelar" 
+              (click)="onCancelarCompra(c)"
+              [disabled]="cancelandoCompraId() === c.id"
+            >
+              {{ cancelandoCompraId() === c.id ? 'Cancelando...' : '❌ Cancelar Reserva' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Estado Vacío -->
+      <div *ngIf="!cargandoCompras() && comprasUsuario().length === 0" class="empty-compras-box">
+        <div class="empty-icon">🎟️</div>
+        <h4>No tenés compras ni entradas reservadas todavía</h4>
+        <p>Descubrí los últimos estrenos en nuestra cartelera y disfrutá de la mejor experiencia cinematográfica.</p>
+        <a routerLink="/cartelera" class="btn-ir-cartelera">Explorar Cartelera 🎬</a>
+      </div>
+    </section>
+
 
 
     <!-- Sección de Historial de Puntos y Movimientos (RN-08) -->
@@ -128,14 +243,159 @@
       </div>
 
       <div class="detail-card">
-        <h3>Ficha Personal y Médica (RF-02)</h3>
-        <ul class="meta-list">
-          <li><strong>ID de Usuario (UUID):</strong> <code>{{ user.id }}</code></li>
-          <li><strong>Fecha Nacimiento:</strong> {{ user.fechaNacimiento || 'No especificada' }}</li>
-          <li><strong>Grupo Sanguíneo:</strong> {{ user.grupoSanguineo || '0+' }}</li>
-          <li><strong>Color de Ojos:</strong> {{ user.colorOjos || 'Marrón' }}</li>
-          <li><strong>Días Vacaciones Anuales:</strong> {{ user.diasVacacionesAnuales ?? 14 }} días</li>
-        </ul>
+        <div class="detail-card-header">
+          <h3>🩺 Ficha Personal y Médica (RF-02)</h3>
+          @if (!editandoFicha()) {
+            <button type="button" class="btn-edit-ficha" (click)="onAbrirEdicionFicha()">
+              ✏️ Modificar
+            </button>
+          }
+        </div>
+
+        @if (!editandoFicha()) {
+          <ul class="meta-list">
+            <li><strong>Fecha Nacimiento:</strong> {{ (user.fechaNacimiento | date:'dd/MM/yyyy') || user.fechaNacimiento || 'No especificada' }}</li>
+            <li><strong>Grupo Sanguíneo:</strong> {{ user.grupoSanguineo || 'No especificado' }}</li>
+            <li><strong>Color de Ojos:</strong> {{ user.colorOjos || 'No especificado' }}</li>
+            <li><strong>Días Vacaciones Anuales:</strong> {{ (user.diasVacacionesAnuales !== null && user.diasVacacionesAnuales !== undefined) ? user.diasVacacionesAnuales + ' días' : '14 días' }}</li>
+          </ul>
+        } @else {
+          <form class="edit-ficha-form" (ngSubmit)="onGuardarFicha()">
+            <div class="form-group-compact">
+              <label>Fecha de Nacimiento (Inmutable):</label>
+              <div class="field-readonly-box">
+                <span class="field-readonly-text">📅 {{ (user.fechaNacimiento | date:'dd/MM/yyyy') || user.fechaNacimiento || 'No especificada' }}</span>
+                <span class="badge-lock">🔒 No modificable</span>
+              </div>
+            </div>
+
+            <div class="form-group-compact">
+              <label>Grupo Sanguíneo:</label>
+              <select [ngModel]="grupoSanguineoInput()" (ngModelChange)="grupoSanguineoInput.set($event)" name="gsang" class="input-compact">
+                <option value="0+">0 Rh Positivo (0+)</option>
+                <option value="0-">0 Rh Negativo (0-)</option>
+                <option value="A+">A Rh Positivo (A+)</option>
+                <option value="A-">A Rh Negativo (A-)</option>
+                <option value="B+">B Rh Positivo (B+)</option>
+                <option value="B-">B Rh Negativo (B-)</option>
+                <option value="AB+">AB Rh Positivo (AB+)</option>
+                <option value="AB-">AB Rh Negativo (AB-)</option>
+              </select>
+            </div>
+
+            <div class="form-group-compact">
+              <label>Color de Ojos:</label>
+              <select [ngModel]="colorOjosInput()" (ngModelChange)="colorOjosInput.set($event)" name="cojos" class="input-compact">
+                <option value="Castaño">Castaño</option>
+                <option value="Marrón">Marrón</option>
+                <option value="Azul">Azul</option>
+                <option value="Verde">Verde</option>
+                <option value="Miel / Ámbar">Miel / Ámbar</option>
+                <option value="Gris">Gris</option>
+                <option value="Negro">Negro</option>
+              </select>
+            </div>
+
+            <div class="form-group-compact">
+              <label>Días de Vacaciones Anuales:</label>
+              <input type="number" min="0" max="60" [ngModel]="diasVacacionesInput()" (ngModelChange)="diasVacacionesInput.set($event)" name="dvac" class="input-compact" required />
+            </div>
+
+            <div class="form-actions-compact">
+              <button type="button" class="btn-cancel-compact" (click)="onCancelarEdicionFicha()" [disabled]="guardandoFicha()">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-save-compact" [disabled]="guardandoFicha()">
+                {{ guardandoFicha() ? 'Guardando...' : 'Guardar Ficha ✓' }}
+              </button>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Ticket Digital & Código QR Oficial (RF-06 / RN-10) -->
+  <div 
+    class="modal-ticket-overlay" 
+    *ngIf="ticketModalActivo() as ticket" 
+    (click)="onCerrarModalTicket()"
+  >
+    <div class="modal-ticket-card" (click)="$event.stopPropagation()">
+      <button type="button" class="btn-modal-close" (click)="onCerrarModalTicket()" aria-label="Cerrar modal">
+        ✕
+      </button>
+
+      <div class="ticket-header">
+        <span class="ticket-brand">✦ LÚMINA CINE</span>
+        <h3 class="ticket-title">Ticket Digital de Acceso</h3>
+        <span class="ticket-status-pill" [class.pill-valido]="ticket.estadoQr === 'valido'">
+          {{ ticket.estadoQr === 'valido' ? '✓ ENTRADA VÁLIDA' : ticket.estadoQr.toUpperCase() }}
+        </span>
+      </div>
+
+      <div class="ticket-qr-container">
+        <div class="qr-frame">
+          <img *ngIf="ticketQrDataUrl()" [src]="ticketQrDataUrl()" alt="Código QR Ticket" class="qr-img" />
+          <div *ngIf="!ticketQrDataUrl()" class="qr-loading">Generando código QR...</div>
+        </div>
+        <div class="qr-code-label">
+          <span class="qr-code-text">{{ ticket.codigoQr }}</span>
+          <span class="qr-hint">Presentá este código QR en el acceso a la sala</span>
+        </div>
+      </div>
+
+      <div class="ticket-body-details">
+        <div class="ticket-info-item">
+          <span class="info-label">Película:</span>
+          <span class="info-value font-highlight">{{ ticket.peliculaTitulo }}</span>
+        </div>
+        <div class="ticket-info-grid">
+          <div class="ticket-info-item">
+            <span class="info-label">Sala:</span>
+            <span class="info-value">{{ ticket.salaNombre }}</span>
+          </div>
+          <div class="ticket-info-item">
+            <span class="info-label">Función:</span>
+            <span class="info-value">{{ ticket.horario || 'Programada' }}</span>
+          </div>
+        </div>
+
+        <div class="ticket-info-item" *ngIf="ticket.entradas && ticket.entradas.length > 0">
+          <span class="info-label">Butacas ({{ ticket.entradas.length }}):</span>
+          <div class="seat-badges-wrap">
+            <span *ngFor="let ent of ticket.entradas" class="seat-badge-pill">{{ ent.codigoButaca }}</span>
+          </div>
+        </div>
+
+        <div *ngIf="ticket.itemsCandy && ticket.itemsCandy.length > 0" class="ticket-info-item">
+          <span class="info-label">Combos Candy Bar:</span>
+          <div class="candy-items-list">
+            <span *ngFor="let item of ticket.itemsCandy" class="candy-pill">
+              {{ item.cantidad }}x {{ item.producto }}
+            </span>
+          </div>
+        </div>
+
+        <div class="ticket-info-grid ticket-border-top">
+          <div class="ticket-info-item">
+            <span class="info-label">Total Abonado:</span>
+            <span class="info-value font-price">{{ ticket.montoTotal | precioArs }} ({{ ticket.medioPago }})</span>
+          </div>
+          <div class="ticket-info-item">
+            <span class="info-label">Puntos Fidelidad:</span>
+            <span class="info-value font-gold">+{{ ticket.puntosOtorgados }} pts</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ticket-actions">
+        <button type="button" class="btn-ticket-print" (click)="onDescargarPdf(ticket)">
+          📥 Descargar PDF Oficial
+        </button>
+        <button type="button" class="btn-ticket-close" (click)="onCerrarModalTicket()">
+          Cerrar
+        </button>
       </div>
     </div>
   </div>

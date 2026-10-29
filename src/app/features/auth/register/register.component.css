@@ -143,3 +143,24 @@
   text-decoration: none;
   font-weight: 700;
 }
+
+.text-hint {
+  font-size: 0.75rem;
+  color: var(--color-gold, #f5c518);
+  font-weight: 600;
+  margin-left: 0.3rem;
+}
+
+.field-error-msg {
+  display: block;
+  font-size: 0.75rem;
+  color: #ef4444;
+  margin-top: 0.35rem;
+  font-weight: 600;
+}
+
+.form-control.is-invalid {
+  border-color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.05);
+}
+

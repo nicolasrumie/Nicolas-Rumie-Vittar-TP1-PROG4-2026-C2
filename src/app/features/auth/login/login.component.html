@@ -46,7 +46,7 @@
 
       <button type="submit" class="btn-submit" [disabled]="authService.cargando()">
         <span *ngIf="!authService.cargando()">Ingresar →</span>
-        <span *ngIf="authService.cargando()">Autenticando en Supabase...</span>
+        <span *ngIf="authService.cargando()">Iniciando sesión...</span>
       </button>
     </form>
 

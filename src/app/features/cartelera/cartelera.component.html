@@ -88,7 +88,12 @@
               <span class="rank-badge rank-3">#3 3º PUESTO</span>
             }
 
-            <span class="age-badge" [class.age-atp]="peli.clasificacionEtaria === 'ATP'" [class.age-restricto]="peli.clasificacionEtaria !== 'ATP'">
+            <span 
+              class="age-badge" 
+              [class.age-atp]="peli.clasificacionEtaria === 'ATP'" 
+              [class.age-restricto]="peli.clasificacionEtaria !== 'ATP'"
+              [appRestrictEdad]="peli.clasificacionEtaria"
+              [fechaNacimiento]="authService.usuario()?.fechaNacimiento">
               {{ peli.clasificacionEtaria === 'ATP' ? 'ATP (Apto Todo Público)' : peli.clasificacionEtaria + ' (Mayores de ' + peli.clasificacionEtaria.replace('+', '') + ' años)' }}
             </span>
           </div>
@@ -125,9 +130,14 @@
                 }
               </div>
 
-              <button type="button" class="btn-elegir-horario" (click)="abrirModalFunciones(peli)">
-                Elegir Horario →
-              </button>
+              <div class="top3-actions-row">
+                <button type="button" class="btn-top3-resenas" (click)="abrirModalResenas(peli)" title="Ver reseñas y calificaciones">
+                  ⭐ Reseñas
+                </button>
+                <button type="button" class="btn-elegir-horario" (click)="abrirModalFunciones(peli)">
+                  Elegir Horario →
+                </button>
+              </div>
             </div>
 
           </div>
@@ -234,7 +244,10 @@
                 @if (peli.esPreventa) {
                   <span class="badge-preventa">PREVENTA | ATP</span>
                 } @else {
-                  <span class="badge-edad-card">
+                  <span 
+                    class="badge-edad-card"
+                    [appRestrictEdad]="peli.clasificacionEtaria"
+                    [fechaNacimiento]="authService.usuario()?.fechaNacimiento">
                     {{ peli.clasificacionEtaria === 'ATP' ? 'ATP (Apto Todo Público)' : peli.clasificacionEtaria + ' (Mayores de ' + peli.clasificacionEtaria.replace('+', '') + ' años)' }}
                   </span>
                 }
@@ -260,17 +273,24 @@
                   </svg>
                   {{ peli.duracionMinutos | duracion }}
                 </span>
-                <span class="meta-rating">★ {{ peli.valoracionPromedio }}</span>
+                <span class="meta-rating meta-rating-clickable" (click)="abrirModalResenas(peli)" title="Ver opiniones de espectadores">
+                  ★ {{ peli.valoracionPromedio }}
+                </span>
               </div>
 
               <!-- Título y Sinopsis Cortada con Ellipsis -->
               <h3 class="card-movie-title" [title]="peli.titulo">{{ peli.titulo }}</h3>
               <p class="card-movie-synopsis">{{ peli.sinopsis }}</p>
 
-              <!-- Botón Ver Funciones -->
-              <button type="button" class="btn-ver-funciones" (click)="abrirModalFunciones(peli)">
-                VER FUNCIONES →
-              </button>
+              <!-- Botones de Acción: Reseñas y Funciones -->
+              <div class="card-actions-wrapper">
+                <button type="button" class="btn-card-resenas" (click)="abrirModalResenas(peli)" title="Ver y dejar reseñas">
+                  ⭐ Opiniones
+                </button>
+                <button type="button" class="btn-ver-funciones" (click)="abrirModalFunciones(peli)">
+                  VER FUNCIONES →
+                </button>
+              </div>
 
             </div>
 
@@ -318,7 +338,7 @@
       <div class="footer-academic-info">
         <p>Trabajo Práctico N.º 1 • Programación IV • División 141</p>
         <p class="academic-names">Alumno: <strong>Nicolás Rumie Vittar</strong> • Docente: <strong>Lic. Ricardo Gastón Plazas</strong></p>
-        <p class="academic-tech">Arquitectura Angular Standalone + Signals + Transacciones ACID + Supabase BaaS</p>
+        <p class="academic-tech">Lumina Cine • Sistema Integral de Gestión Cinematográfica</p>
       </div>
 
     </div>
@@ -344,7 +364,10 @@
       <div class="modal-movie-info">
         <!-- Meta Tags -->
         <div class="modal-meta-tags">
-          <span class="tag-badge">
+          <span 
+            class="tag-badge"
+            [appRestrictEdad]="peliculaSeleccionadaModal()?.clasificacionEtaria || 'ATP'"
+            [fechaNacimiento]="authService.usuario()?.fechaNacimiento">
             {{ peliculaSeleccionadaModal()?.clasificacionEtaria }}
           </span>
           <span class="tag-duration">
@@ -369,58 +392,260 @@
 
     <hr class="modal-divider" />
 
-    <!-- SUBTÍTULO SECCIÓN FUNCIONES -->
-    <h3 class="modal-section-title">
-      FUNCIONES PROGRAMADAS PARA {{ peliculaSeleccionadaModal()?.titulo }}
-    </h3>
+    <!-- NAVEGACIÓN POR PESTAÑAS DENTRO DEL MODAL -->
+    <div class="modal-tabs-nav">
+      <button 
+        type="button" 
+        class="modal-tab-btn" 
+        [class.active]="pestanaModal() === 'funciones'" 
+        (click)="cambiarPestanaModal('funciones')">
+        🎟️ Funciones Disponibles ({{ funcionesPeliculaModal().length }})
+      </button>
+      <button 
+        type="button" 
+        class="modal-tab-btn" 
+        [class.active]="pestanaModal() === 'resenas'" 
+        (click)="cambiarPestanaModal('resenas')">
+        ⭐ Reseñas & Opiniones ({{ resenaService.totalResenas() }})
+      </button>
+    </div>
 
-    <!-- LISTA DE CARDS DE FUNCIONES -->
-    <div class="funciones-list">
-      @for (fn of funcionesPeliculaModal(); track fn.id) {
-        <div class="funcion-row-card">
-          
-          <div class="funcion-time-details">
-            <!-- Horario y Formato -->
-            <div class="funcion-time-row">
-              <strong class="funcion-time-main">
-                {{ fn.fechaHora | date:'HH:mm' }} hs
-              </strong>
-              <span class="funcion-time-end">hasta {{ (fn.fechaHora | date:'HH:mm') }} hs</span>
-              <span class="tag-formato">
-                {{ fn.formato }}
-              </span>
-              <span class="tag-idioma">
-                {{ fn.idioma | uppercase }}
-              </span>
+    <!-- ======================================================================= -->
+    <!-- PESTAÑA 1: FUNCIONES PROGRAMADAS                                         -->
+    <!-- ======================================================================= -->
+    @if (pestanaModal() === 'funciones') {
+      <div class="tab-content-funciones">
+        <h3 class="modal-section-title">
+          FUNCIONES PROGRAMADAS PARA {{ peliculaSeleccionadaModal()?.titulo }}
+        </h3>
+
+        <!-- LISTA DE CARDS DE FUNCIONES -->
+        <div class="funciones-list">
+          @for (fn of funcionesPeliculaModal(); track fn.id) {
+            <div class="funcion-row-card">
+              
+              <div class="funcion-time-details">
+                <!-- Horario y Formato -->
+                <div class="funcion-time-row">
+                  <strong class="funcion-time-main">
+                    {{ fn.fechaHora | date:'HH:mm' }} hs
+                  </strong>
+                  <span class="funcion-time-end">hasta {{ (fn.fechaHora | date:'HH:mm') }} hs</span>
+                  <span class="tag-formato">
+                    {{ fn.formato }}
+                  </span>
+                  <span class="tag-idioma">
+                    {{ fn.idioma | uppercase }}
+                  </span>
+                </div>
+
+                <!-- Sala y Fecha -->
+                <span class="funcion-sub-details">
+                  {{ fn.salaNombre }} • {{ fn.fechaHora | date:'yyyy-MM-dd' }}
+                </span>
+              </div>
+
+              <!-- Precio y Botón Seleccionar Butacas -->
+              <div class="funcion-price-action">
+                <div class="funcion-price-box">
+                  <span class="funcion-price-value">
+                    {{ fn.precioBase | precioArs }}
+                  </span>
+                  @if (peliculaSeleccionadaModal()?.esPreventa) {
+                    <small class="funcion-preventa-discount">Descuento preventa</small>
+                  }
+                </div>
+
+                <button type="button" (click)="seleccionarButacasParaFuncion(fn.id)" class="btn-select-seats">
+                  Seleccionar Butacas →
+                </button>
+              </div>
+
             </div>
+          } @empty {
+            <p class="empty-funciones-text">No hay funciones programadas activas para esta película.</p>
+          }
+        </div>
+      </div>
+    }
 
-            <!-- Sala y Fecha -->
-            <span class="funcion-sub-details">
-              {{ fn.salaNombre }} • {{ fn.fechaHora | date:'yyyy-MM-dd' }}
+    <!-- ======================================================================= -->
+    <!-- PESTAÑA 2: RESEÑAS Y CALIFICACIONES (RN-OBS-11)                         -->
+    <!-- ======================================================================= -->
+    @if (pestanaModal() === 'resenas') {
+      <div class="tab-content-resenas">
+        
+        <!-- RESUMEN DE CALIFICACIÓN GENERAL -->
+        <div class="resenas-summary-card">
+          <div class="summary-score-box">
+            <span class="summary-score-number">{{ resenaService.totalResenas() > 0 ? resenaService.promedio() : '—' }}</span>
+            <div class="summary-stars-visual">
+              @for (s of [1, 2, 3, 4, 5]; track s) {
+                <span class="star-badge" [class.star-badge-gold]="resenaService.totalResenas() > 0 && s <= resenaService.promedio()">★</span>
+              }
+            </div>
+            <span class="summary-total-label">
+              @if (resenaService.totalResenas() > 0) {
+                {{ resenaService.totalResenas() }} {{ resenaService.totalResenas() === 1 ? 'opinión de espectador' : 'opiniones de espectadores' }}
+              } @else {
+                Sin opiniones aún
+              }
             </span>
           </div>
 
-          <!-- Precio y Botón Seleccionar Butacas -->
-          <div class="funcion-price-action">
-            <div class="funcion-price-box">
-              <span class="funcion-price-value">
-                {{ fn.precioBase | precioArs }}
+          <div class="summary-info-box">
+            <h4 class="summary-title">Experiencia de la Comunidad en Lúmina</h4>
+            <p class="summary-desc">
+              Calificaciones basadas en espectadores verificados que asistieron a las proyecciones en nuestras salas 2D, 3D, 4D y 5D.
+            </p>
+          </div>
+        </div>
+
+        <!-- FORMULARIO PARA AGREGAR / EDITAR RESEÑA -->
+        <div class="resena-form-card">
+          @if (authService.estaAutenticado()) {
+            <h4 class="form-resena-title">
+              {{ resenaService.resenaPropia() ? '✏️ Actualizar tu valoración' : '✨ Compartí tu experiencia' }}
+            </h4>
+
+            <!-- Selector de estrellas interactivas -->
+            <div class="star-selector-row">
+              <span class="selector-label">Tu puntuación:</span>
+              <div class="interactive-stars">
+                @for (star of [1, 2, 3, 4, 5]; track star) {
+                  <button 
+                    type="button" 
+                    class="star-btn-pick" 
+                    [class.active]="star <= (calificacionHover() || nuevaCalificacion())"
+                    (mouseenter)="setHoverCalificacion(star)"
+                    (mouseleave)="setHoverCalificacion(0)"
+                    (click)="setCalificacion(star)"
+                    [title]="star + ' estrellas'">
+                    ★
+                  </button>
+                }
+              </div>
+              <span class="star-text-indicator">
+                @switch (calificacionHover() || nuevaCalificacion()) {
+                  @case (1) { 1 / 5 — Mala }
+                  @case (2) { 2 / 5 — Regular }
+                  @case (3) { 3 / 5 — Buena }
+                  @case (4) { 4 / 5 — Muy Buena }
+                  @case (5) { 5 / 5 — ¡Excelente! }
+                  @default { 5 / 5 — ¡Excelente! }
+                }
               </span>
-              @if (peliculaSeleccionadaModal()?.esPreventa) {
-                <small class="funcion-preventa-discount">Descuento preventa</small>
-              }
             </div>
 
-            <button type="button" (click)="seleccionarButacasParaFuncion(fn.id)" class="btn-select-seats">
-              Seleccionar Butacas →
-            </button>
-          </div>
+            <!-- Campo de Comentario -->
+            <div class="form-group-comment">
+              <label for="comentarioInput" class="comment-label">Tu reseña u opinión sobre la obra:</label>
+              <textarea 
+                id="comentarioInput"
+                class="resena-textarea" 
+                rows="3" 
+                placeholder="Contanos qué te pareció la trama, la banda sonora, el desempeño actoral o el confort de la sala..."
+                [(ngModel)]="nuevoComentario">
+              </textarea>
+            </div>
 
+            <!-- Botones de Acción -->
+            <div class="form-resena-actions">
+              @if (resenaService.resenaPropia()) {
+                <button 
+                  type="button" 
+                  class="btn-eliminar-resena"
+                  (click)="onEliminarResena(resenaService.resenaPropia()!.id)"
+                  [disabled]="guardandoResena()">
+                  🗑️ Eliminar mi reseña
+                </button>
+              }
+
+              <button 
+                type="button" 
+                class="btn-publicar-resena" 
+                (click)="onPublicarResena()"
+                [disabled]="guardandoResena() || !nuevoComentario().trim()">
+                {{ guardandoResena() ? 'Publicando...' : (resenaService.resenaPropia() ? 'Guardar Cambios' : 'Publicar Reseña') }}
+              </button>
+            </div>
+
+            @if (mensajeResena()) {
+              <div class="resena-alert" [class.alert-success]="mensajeResena()?.tipo === 'exito'" [class.alert-error]="mensajeResena()?.tipo === 'error'">
+                {{ mensajeResena()?.texto }}
+              </div>
+            }
+
+          } @else {
+            <!-- Invitación al usuario deslogueado a iniciar sesión para calificar -->
+            <div class="resena-login-invite">
+              <div class="invite-icon">🔐</div>
+              <div class="invite-text">
+                <strong>¿Querés calificar y dejar tu reseña?</strong>
+                <p>Iniciá sesión con tu cuenta de cliente de Lúmina Cine para compartir tu experiencia con el resto de los cinéfilos.</p>
+              </div>
+              <a routerLink="/auth/login" (click)="cerrarModalFunciones()" class="btn-invite-login">
+                Iniciar Sesión
+              </a>
+            </div>
+          }
         </div>
-      } @empty {
-        <p class="empty-funciones-text">No hay funciones programadas activas para esta película.</p>
-      }
-    </div>
+
+        <!-- LISTADO DE RESEÑAS DE LA COMUNIDAD -->
+        <div class="resenas-list-container">
+          <h4 class="resenas-list-title">Comentarios de Espectadores</h4>
+
+          @if (resenaService.cargando()) {
+            <div class="resenas-loading">
+              <span class="spinner-small"></span> Cargando opiniones de la comunidad...
+            </div>
+          } @else {
+            <div class="resenas-cards-grid">
+              @for (r of resenaService.resenas(); track r.id) {
+                <div class="resena-card-item" [class.resena-card-propia]="r.perfilId === authService.usuario()?.id || (authService.usuario()?.email && r.usuarioEmail?.toLowerCase() === authService.usuario()?.email?.toLowerCase())">
+                  
+                  <div class="resena-card-header">
+                    <div class="resena-author-avatar">
+                      {{ (r.usuarioEmail || 'U').charAt(0).toUpperCase() }}
+                    </div>
+                    
+                    <div class="resena-author-meta">
+                      <div class="author-name-line">
+                        <strong class="author-email">{{ r.usuarioEmail }}</strong>
+                        @if (r.perfilId === authService.usuario()?.id || (authService.usuario()?.email && r.usuarioEmail?.toLowerCase() === authService.usuario()?.email?.toLowerCase())) {
+                          <span class="badge-tu-resena">Tu Reseña</span>
+                        }
+                        @if (r.usuarioRol === 'admin') {
+                          <span class="badge-rol-admin">Staff Lumina</span>
+                        }
+                      </div>
+                      <span class="resena-date">{{ r.creadoEn | date:'d/MM/yyyy HH:mm' }}</span>
+                    </div>
+
+                    <!-- Estrellas obtenidas -->
+                    <div class="resena-stars-display" [title]="r.calificacion + ' estrellas'">
+                      @for (star of [1, 2, 3, 4, 5]; track star) {
+                        <span class="star-mini" [class.star-mini-active]="star <= r.calificacion">★</span>
+                      }
+                    </div>
+                  </div>
+
+                  <p class="resena-text-body">{{ r.comentario }}</p>
+
+                </div>
+              } @empty {
+                <div class="empty-resenas-box">
+                  <span class="empty-star-icon">🍿⭐</span>
+                  <p class="empty-resenas-msg">Aún no hay reseñas registradas para esta película.</p>
+                  <span class="empty-resenas-sub">¡Sé el primero en compartir tu experiencia en Lúmina Cine!</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+      </div>
+    }
 
   </div>
 </div>

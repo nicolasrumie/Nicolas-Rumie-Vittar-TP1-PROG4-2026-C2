@@ -66,6 +66,7 @@ export class CompraRepository {
    * Reserva en memoria local para la sesión activa.
    */
   private _entradasMemoria: EntradaItem[] = [];
+  private _comprasEscaneadasLocal = new Set<string>();
 
   /**
    * Obtiene los códigos de butacas reservadas para una función específica leyendo directamente desde Supabase DB (entradas, butacas).
@@ -145,6 +146,76 @@ export class CompraRepository {
       const funcionUuid = esUuidValido(payload.funcionId) ? payload.funcionId : null;
       const salaUuid = esUuidValido(payload.salaId) ? payload.salaId : null;
 
+      // ========================================================================
+      // RN-11: Transacción Atómica mediante RPC 'procesar_compra' en PostgreSQL
+      // ========================================================================
+      try {
+        const payloadRpc = {
+          p_usuario_id: usuarioUuid,
+          p_funcion_id: funcionUuid,
+          p_sala_id: salaUuid,
+          p_monto_total: payload.montoTotal,
+          p_medio_pago: payload.medioPago || (puntosCanjeados > 0 ? 'Puntos de Fidelidad' : 'MercadoPago / Tarjeta'),
+          p_codigo_qr: codigoQr,
+          p_puntos_otorgados: payload.puntosOtorgados,
+          p_puntos_usados: puntosCanjeados,
+          p_butacas: payload.butacas.map((b) => ({
+            codigo: b.codigo,
+            tipo: deducirTipoButaca(b.codigo, b.tipo),
+            precio: b.precio,
+          })),
+          p_items_candy: payload.itemsCandy.map((c) => ({
+            productoId: c.productoId,
+            cantidad: c.cantidad,
+            precioUnitario: c.precioUnitario,
+          })),
+        };
+
+        console.log('CompraRepository: Invocando RPC procesar_compra (RN-11):', payloadRpc);
+        const { data: rpcData, error: rpcError } = await this.supabaseService.clientInstance
+          .rpc('procesar_compra', payloadRpc);
+
+        if (!rpcError && rpcData?.exito) {
+          console.log('CompraRepository: ¡Transacción atómica completada con éxito vía RPC!', rpcData);
+          return {
+            exito: true,
+            compraId: rpcData.compra_id,
+            codigoQr: rpcData.codigo_qr || codigoQr,
+            mensaje: rpcData.mensaje || '¡Compra y butacas registradas atómicamente en Supabase DB!',
+          };
+        }
+
+        if (rpcError) {
+          console.warn('CompraRepository: RPC procesar_compra no disponible o falló:', rpcError.message);
+          if (rpcError.message?.includes('LA_BUTACA_') || rpcError.message?.includes('OCUPADA')) {
+            return {
+              exito: false,
+              mensaje: 'Una o más butacas seleccionadas acaban de ser ocupadas por otro usuario.',
+            };
+          }
+        } else if (rpcData && !rpcData.exito) {
+          console.warn('CompraRepository: RPC procesar_compra devolvió aviso:', rpcData.error);
+          if (rpcData.error?.includes('LA_BUTACA_') || rpcData.error?.includes('OCUPADA')) {
+            return {
+              exito: false,
+              mensaje: 'Una o más butacas seleccionadas acaban de ser ocupadas por otro usuario.',
+            };
+          }
+          if (rpcData.error?.includes('SALDO_INSUFICIENTE') || rpcData.error?.includes('PUNTOS_INSUFICIENTES')) {
+            return {
+              exito: false,
+              mensaje: 'Saldo o puntos insuficientes para completar la operación.',
+            };
+          }
+          console.log('CompraRepository: Error de columnas en RPC, procediendo con fallback seguro de compra...');
+        }
+      } catch (errRpc) {
+        console.warn('CompraRepository: Excepción al ejecutar RPC procesar_compra, ejecutando fallback:', errRpc);
+      }
+
+      // ========================================================================
+      // FALLBACK MULTI-INSERT (Por si la función RPC aún no fue creada en DB)
+      // ========================================================================
       // 2. Insertar Registro Maestro de Compra en Supabase DB (omitiendo 'id' para gen_random_uuid() por defecto)
       const payloadCompra: any = {
         usuario_id: usuarioUuid,
@@ -155,7 +226,7 @@ export class CompraRepository {
         puntos_otorgados: payload.puntosOtorgados,
       };
 
-      console.log('CompraRepository: Insertando compra en Supabase DB (id por defecto):', payloadCompra);
+      console.log('CompraRepository (Fallback): Insertando compra en Supabase DB:', payloadCompra);
 
       let { data: compraData, error: errCompra } = await this.supabaseService.clientInstance
         .from('compras')
@@ -232,12 +303,11 @@ export class CompraRepository {
         }
       }
 
-      // 4. Insertar Entradas detalladas vinculadas a la compra y al código único
+      // 4. Insertar Entradas detalladas vinculadas a la compra y butaca
       for (const b of payload.butacas) {
         const payloadEntrada: any = {
           codigo_butaca: b.codigo,
           precio: b.precio,
-          codigo: codigoQr,
         };
 
         if (compraIdReal) payloadEntrada.compra_id = compraIdReal;
@@ -248,11 +318,7 @@ export class CompraRepository {
           .insert([payloadEntrada]);
 
         if (errEntrada) {
-          console.warn(`CompraRepository: Intento de insertar entrada con 'codigo' falló (${errEntrada.message}), reintentando esquema base:`);
-          delete payloadEntrada.codigo;
-          await this.supabaseService.clientInstance
-            .from('entradas')
-            .insert([payloadEntrada]);
+          console.warn(`CompraRepository: Error al insertar entrada para butaca ${b.codigo}:`, errEntrada.message);
         }
       }
 
@@ -342,9 +408,12 @@ export class CompraRepository {
 
   /**
    * Consulta en Supabase DB el registro de compra y TODAS las entradas asociadas a un código único / QR.
+   * Al verificar la entrada, actualiza automáticamente el campo 'estado_qr' a 'escaneado' en Supabase.
    */
   async buscarEntradasPorCodigo(codigoIngresado: string): Promise<{
     valido: boolean;
+    yaEscaneado?: boolean;
+    estadoQr?: string;
     mensaje: string;
     codigoQr?: string;
     compraId?: string;
@@ -408,16 +477,58 @@ export class CompraRepository {
         }
       }
 
+      // Si aún no tenemos compraData pero encontramos entradas, obtener la compra asociada
+      if (!compraData && entradasData.length > 0 && entradasData[0].compra_id) {
+        const { data: compraAsociada } = await this.supabaseService.clientInstance
+          .from('compras')
+          .select('*')
+          .eq('id', entradasData[0].compra_id)
+          .maybeSingle();
+        if (compraAsociada) {
+          compraData = compraAsociada;
+        }
+      }
+
       if (!compraData && entradasData.length === 0) {
         return {
           valido: false,
-          mensaje: `No se encontraron entradas asociadas al código "${cod}" en la base de datos.`,
+          mensaje: `No se encontraron entradas asociadas al código "${cod}".`,
           entradas: [],
           cantidadEntradas: 0,
         };
       }
 
-      // 3. Consultar la Película, Sala y Horario a partir de la función de la entrada
+      // 3. Evaluar y Actualizar el estado_qr
+      const idParaActualizar = compraData?.id || compraIdReal || entradasData[0]?.compra_id;
+      const estadoAlConsultar = String(compraData?.estado_qr || '').trim().toLowerCase();
+
+      // Es 'yaEstabaEscaneado' ÚNICAMENTE si en la base de datos ya está en 'escaneado' o si ya fue escaneado previamente en esta sesión
+      const yaEstabaEscaneado = (estadoAlConsultar === 'escaneado') || (idParaActualizar ? this._comprasEscaneadasLocal.has(idParaActualizar) : false);
+
+      // Si es el primer escaneo (estado 'valido'), primero se procesa como válido y luego se pasa a 'escaneado' en Supabase DB
+      if (idParaActualizar && !yaEstabaEscaneado) {
+        this._comprasEscaneadasLocal.add(idParaActualizar);
+
+        // Se envía la actualización a 'escaneado' a Supabase
+        Promise.resolve().then(async () => {
+          try {
+            const { error: errUpdate } = await this.supabaseService.clientInstance
+              .from('compras')
+              .update({ estado_qr: 'escaneado' })
+              .eq('id', idParaActualizar);
+
+            if (errUpdate) {
+              console.warn('CompraRepository: Error al actualizar estado_qr a escaneado en Supabase:', errUpdate.message);
+            } else {
+              console.log(`CompraRepository: ¡Compra ${idParaActualizar} pasada a estado_qr = "escaneado" en DB!`);
+            }
+          } catch (errUp) {
+            console.warn('CompraRepository: Excepción al actualizar estado_qr en DB:', errUp);
+          }
+        });
+      }
+
+      // 4. Consultar la Película, Sala y Horario a partir de la función de la entrada
       let peliculaTitulo = 'Película Lumina Cine';
       let salaNombre = 'Sala de Proyección';
       let horario = '';
@@ -460,21 +571,22 @@ export class CompraRepository {
         }
       }
 
-      // 4. Mapear las entradas con sus butacas y precios
+      // 5. Mapear las entradas con sus butacas y precios
       const entradasLista = entradasData.map((e: any) => ({
         id: e.id,
         codigoButaca: e.codigo_butaca || e.asiento_codigo || 'S/N',
         precio: Number(e.precio || 0),
       }));
 
-      // 5. Consultar ítems de Candy Bar asociando el UUID al Nombre Real del Producto
+      // 6. Consultar ítems de Candy Bar asociando el UUID al Nombre Real del Producto
       let itemsCandy: { producto: string; cantidad: number }[] = [];
-      if (compraIdReal) {
+      const idParaCandy = compraData?.id || compraIdReal;
+      if (idParaCandy) {
         try {
           const { data: candyData } = await this.supabaseService.clientInstance
             .from('detalles_compra_candy')
             .select('*')
-            .eq('compra_id', compraIdReal);
+            .eq('compra_id', idParaCandy);
 
           if (candyData && candyData.length > 0) {
             for (const c of candyData) {
@@ -500,11 +612,17 @@ export class CompraRepository {
         }
       }
 
+      const mensaje = yaEstabaEscaneado
+        ? `⛔ ACCESO DENEGADO: Esta entrada ya fue escaneada anteriormente.`
+        : `¡ENTRADA VÁLIDA! Ingreso aprobado y registrado como escaneado.`;
+
       return {
         valido: true,
-        mensaje: `¡ENTRADA VÁLIDA! Se encontraron ${entradasLista.length} entrada(s) registradas con este código.`,
+        yaEscaneado: yaEstabaEscaneado,
+        estadoQr: yaEstabaEscaneado ? 'escaneado' : 'valido',
+        mensaje,
         codigoQr,
-        compraId: compraIdReal,
+        compraId: idParaActualizar,
         medioPago: compraData?.medio_pago || 'Tarjeta / MercadoPago',
         montoTotal: Number(compraData?.monto_total || entradasLista.reduce((s, e) => s + e.precio, 0)),
         peliculaTitulo,
@@ -518,11 +636,242 @@ export class CompraRepository {
       console.error('CompraRepository: Excepción buscando entradas por código:', e);
       return {
         valido: false,
-        mensaje: 'Error al consultar las entradas en la base de datos Supabase.',
+        mensaje: 'No fue posible consultar las entradas en este momento. Intente nuevamente.',
         entradas: [],
         cantidadEntradas: 0,
       };
     }
   }
+
+  /**
+   * Consulta el historial completo de compras realizadas por un cliente en Supabase DB.
+   */
+  async obtenerComprasPorUsuario(usuarioId: string): Promise<CompraUsuarioItem[]> {
+    if (!usuarioId) return [];
+
+    try {
+      const { data: comprasData, error: errCompras } = await this.supabaseService.clientInstance
+        .from('compras')
+        .select('*')
+        .eq('usuario_id', usuarioId)
+        .order('creado_en', { ascending: false });
+
+      if (errCompras || !comprasData || comprasData.length === 0) {
+        return [];
+      }
+
+      const resultados: CompraUsuarioItem[] = [];
+
+      for (const c of comprasData) {
+        // 1. Obtener entradas de la compra
+        const { data: entradasData } = await this.supabaseService.clientInstance
+          .from('entradas')
+          .select('*')
+          .eq('compra_id', c.id);
+
+        const entradas = (entradasData || []).map((e: any) => ({
+          id: e.id,
+          codigoButaca: e.codigo_butaca || 'S/N',
+          precio: Number(e.precio || 0),
+        }));
+
+        // 2. Obtener datos de la función, película y sala
+        let peliculaTitulo = 'Película Lumina Cine';
+        let salaNombre = 'Sala de Proyección';
+        let horario = '';
+        const funcionId = entradasData?.[0]?.funcion_id;
+        let esFutura = true;
+
+        if (funcionId) {
+          try {
+            const { data: fn } = await this.supabaseService.clientInstance
+              .from('funciones')
+              .select('*')
+              .eq('id', funcionId)
+              .maybeSingle();
+
+            if (fn) {
+              if (fn.hora_inicio) {
+                const fecha = new Date(fn.hora_inicio);
+                horario = `${fecha.toLocaleDateString('es-AR')} - ${fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs (${fn.formato || '2D'})`;
+                esFutura = fecha.getTime() > Date.now();
+              }
+              if (fn.pelicula_id) {
+                const { data: peli } = await this.supabaseService.clientInstance
+                  .from('peliculas')
+                  .select('titulo')
+                  .eq('id', fn.pelicula_id)
+                  .maybeSingle();
+                if (peli?.titulo) peliculaTitulo = peli.titulo;
+              }
+              if (fn.sala_id) {
+                const { data: s } = await this.supabaseService.clientInstance
+                  .from('salas')
+                  .select('nombre')
+                  .eq('id', fn.sala_id)
+                  .maybeSingle();
+                if (s?.nombre) salaNombre = s.nombre;
+              }
+            }
+          } catch {}
+        }
+
+        // 3. Obtener ítems de Candy Bar
+        let itemsCandy: { producto: string; cantidad: number }[] = [];
+        try {
+          const { data: candyData } = await this.supabaseService.clientInstance
+            .from('detalles_compra_candy')
+            .select('*')
+            .eq('compra_id', c.id);
+
+          if (candyData && candyData.length > 0) {
+            for (const item of candyData) {
+              let nombreProd = 'Combo Candy Bar';
+              if (item.producto_id) {
+                const { data: prod } = await this.supabaseService.clientInstance
+                  .from('productos_candy')
+                  .select('nombre')
+                  .eq('id', item.producto_id)
+                  .maybeSingle();
+                if (prod?.nombre) nombreProd = prod.nombre;
+              }
+              itemsCandy.push({ producto: nombreProd, cantidad: item.cantidad || 1 });
+            }
+          }
+        } catch {}
+
+        const estadoQr = String(c.estado_qr || 'valido').toLowerCase();
+        const puedeCancelar = estadoQr === 'valido' && esFutura;
+
+        resultados.push({
+          id: c.id,
+          codigoQr: c.codigo_qr || 'SIN-QR',
+          montoTotal: Number(c.monto_total || 0),
+          medioPago: c.medio_pago || 'Tarjeta',
+          estadoQr: c.estado_qr || 'valido',
+          creadoEn: c.creado_en,
+          puntosOtorgados: c.puntos_otorgados || 0,
+          peliculaTitulo,
+          salaNombre,
+          horario,
+          funcionId,
+          entradas,
+          itemsCandy,
+          puedeCancelar,
+        });
+      }
+
+      return resultados;
+    } catch (err) {
+      console.error('CompraRepository: Error al obtener compras por usuario:', err);
+      return [];
+    }
+  }
+
+  /**
+   * Cancela una compra no utilizada, liberando butacas y reintegrando el dinero a saldo_credito.
+   */
+  async cancelarCompra(compraId: string, usuarioId: string): Promise<{ exito: boolean; mensaje: string; nuevoSaldo?: number }> {
+    try {
+      // 1. Obtener datos de la compra
+      const { data: compra, error: errCompra } = await this.supabaseService.clientInstance
+        .from('compras')
+        .select('*')
+        .eq('id', compraId)
+        .maybeSingle();
+
+      if (errCompra || !compra) {
+        return { exito: false, mensaje: 'No se encontró la compra en el sistema.' };
+      }
+
+      if (compra.estado_qr === 'cancelada') {
+        return { exito: false, mensaje: 'Esta compra ya fue cancelada previamente.' };
+      }
+
+      if (compra.estado_qr === 'escaneado') {
+        return { exito: false, mensaje: 'No es posible cancelar una entrada que ya fue escaneada e ingresada a la sala.' };
+      }
+
+      // 2. Marcar como cancelada en la tabla compras
+      await this.supabaseService.clientInstance
+        .from('compras')
+        .update({ estado_qr: 'cancelada' })
+        .eq('id', compraId);
+
+      // 3. Liberar las butacas en la tabla 'butacas'
+      const { data: entradas } = await this.supabaseService.clientInstance
+        .from('entradas')
+        .select('*')
+        .eq('compra_id', compraId);
+
+      if (entradas && entradas.length > 0) {
+        for (const e of entradas) {
+          if (e.funcion_id && e.codigo_butaca) {
+            await this.supabaseService.clientInstance
+              .from('butacas')
+              .delete()
+              .eq('funcion_id', e.funcion_id)
+              .eq('codigo', e.codigo_butaca);
+          }
+        }
+      }
+
+      // 4. Reintegrar el dinero a la billetera virtual del cliente (saldo_credito)
+      const montoReintegro = Number(compra.monto_total || 0);
+      let nuevoSaldo = 0;
+
+      if (usuarioId && montoReintegro > 0) {
+        const { data: perfil } = await this.supabaseService.clientInstance
+          .from('perfiles')
+          .select('saldo_credito')
+          .eq('id', usuarioId)
+          .maybeSingle();
+
+        const saldoPrevio = Number(perfil?.saldo_credito || 0);
+        nuevoSaldo = Number((saldoPrevio + montoReintegro).toFixed(2));
+
+        await this.supabaseService.clientInstance
+          .from('perfiles')
+          .update({ saldo_credito: nuevoSaldo })
+          .eq('id', usuarioId);
+
+        // Asentar movimiento en historial_puntos
+        await this.supabaseService.clientInstance
+          .from('historial_puntos')
+          .insert([{
+            perfil_id: usuarioId,
+            tipo: 'acreditacion',
+            puntos: 0,
+            concepto: `Reintegro por Cancelación Compra #${compraId.substring(0, 8)} ($${montoReintegro} ARS)`,
+          }]);
+      }
+
+      return {
+        exito: true,
+        mensaje: `¡Compra cancelada con éxito! Se reintegraron $${montoReintegro.toLocaleString('es-AR')} ARS a tu Billetera Virtual.`,
+        nuevoSaldo,
+      };
+    } catch (e: any) {
+      console.error('CompraRepository: Excepción al cancelar compra:', e);
+      return { exito: false, mensaje: 'Error al procesar la cancelación. Intente nuevamente.' };
+    }
+  }
+}
+
+export interface CompraUsuarioItem {
+  id: string;
+  codigoQr: string;
+  montoTotal: number;
+  medioPago: string;
+  estadoQr: string;
+  creadoEn: string;
+  puntosOtorgados: number;
+  peliculaTitulo: string;
+  salaNombre: string;
+  horario: string;
+  funcionId?: string;
+  entradas: { id?: string; codigoButaca: string; precio: number }[];
+  itemsCandy: { producto: string; cantidad: number }[];
+  puedeCancelar: boolean;
 }
 

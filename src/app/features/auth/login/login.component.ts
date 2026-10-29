@@ -49,7 +49,7 @@ export class LoginComponent {
     if (resultado.exito) {
       this.redirigirSegunRol();
     } else {
-      this.errorMensaje.set(resultado.mensaje || 'Credenciales inválidas en Supabase.');
+      this.errorMensaje.set(resultado.mensaje || 'Credenciales incorrectas. Verifique su email y contraseña.');
     }
   }
 
