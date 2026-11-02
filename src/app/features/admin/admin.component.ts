@@ -449,22 +449,63 @@ export class AdminComponent implements OnInit {
     }
 
     if (!f.peliculaId || !f.salaId || !f.fechaHora) {
-      this.mostrarNotificacion('error', 'Seleccioná la película, la sala y la fecha/hora.');
+      this.mostrarNotificacion('error', 'Seleccioná la película, la sala y la fecha/hora de inicio.');
       return;
     }
 
     const peliculaSel = pelis.find((p) => p.id === f.peliculaId);
     const salaSel = salasData.find((s) => s.id === f.salaId);
-    const duracionMinutos = peliculaSel?.duracionMinutos || 120;
+    const duracionNuevaMinutos = peliculaSel?.duracionMinutos || 120;
+    const TIEMPO_LIMPIEZA_MINUTOS = 20;
+
+    const inicioNueva = new Date(f.fechaHora).getTime();
+    if (isNaN(inicioNueva)) {
+      this.mostrarNotificacion('error', 'La fecha y hora ingresada no es válida.');
+      return;
+    }
+
+    const finNueva = inicioNueva + (duracionNuevaMinutos + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+
+    // =========================================================================
+    // CONTROL DE SOLAPAMIENTO DE FUNCIONES EN SALA (Observación Docente #16)
+    // Valida que en la sala elegida no exista otra función cuyo intervalo
+    // [inicio, fin + 20min limpieza] colisione con el intervalo solicitado.
+    // =========================================================================
+    const funcionesEnMismaSala = this.funciones().filter((fn) => fn.salaId === f.salaId);
+
+    for (const fnExistente of funcionesEnMismaSala) {
+      const inicioExistente = new Date(fnExistente.fechaHora).getTime();
+      if (isNaN(inicioExistente)) continue;
+
+      const peliExistente = pelis.find((p) => p.id === fnExistente.peliculaId);
+      const duracionExistente = fnExistente.duracionMinutos || peliExistente?.duracionMinutos || 120;
+      const finExistente = inicioExistente + (duracionExistente + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+
+      // Intersección temporal: (InicioA < FinB) && (FinA > InicioB)
+      const haySolapamiento = inicioNueva < finExistente && finNueva > inicioExistente;
+
+      if (haySolapamiento) {
+        const horaInicioStr = new Date(inicioExistente).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        const horaFinStr = new Date(finExistente).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        const fechaStr = new Date(inicioExistente).toLocaleDateString('es-AR');
+
+        this.mostrarNotificacion(
+          'error',
+          `⛔ CONFLICTO EN SALA: La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min proyección + 20 min limpieza). Por favor seleccioná otro horario o sala.`
+        );
+        return;
+      }
+    }
 
     const res = await this.funcionRepository.crearFuncion({
       ...f,
       peliculaTitulo: peliculaSel?.titulo,
       salaNombre: salaSel?.nombre,
-      duracionMinutos,
+      duracionMinutos: duracionNuevaMinutos,
     });
+
     if (res.exito) {
-      this.mostrarNotificacion('exito', '¡Función programada exitosamente en la sala!');
+      this.mostrarNotificacion('exito', `¡Función para "${peliculaSel?.titulo}" programada exitosamente en ${salaSel?.nombre}!`);
       await this.cargarDatosProgramacion();
     } else {
       this.mostrarNotificacion('error', res.mensaje || 'Error al registrar la función.');

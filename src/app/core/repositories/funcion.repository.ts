@@ -28,6 +28,7 @@ export interface FuncionItem {
   formato: string;
   idioma: string;
   precioBase: number;
+  duracionMinutos?: number;
 }
 
 @Injectable({
@@ -105,7 +106,7 @@ export class FuncionRepository {
         .from('funciones')
         .select(`
           *,
-          peliculas (titulo),
+          peliculas (titulo, duracion_minutos),
           salas (nombre)
         `);
 
@@ -126,6 +127,7 @@ export class FuncionRepository {
           formato: f.formato || '2D',
           idioma: f.idioma || 'subtitulada',
           precioBase: Number(f.precio_base || 4500),
+          duracionMinutos: Number(f.peliculas?.duracion_minutos || f.duracion_minutos || 120),
         }));
 
         const merged: FuncionItem[] = [...dbList];

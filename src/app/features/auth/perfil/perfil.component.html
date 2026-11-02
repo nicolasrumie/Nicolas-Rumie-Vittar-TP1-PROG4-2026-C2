@@ -57,8 +57,36 @@
       </div>
     </div>
 
+    <!-- Navegación por Pestañas del Perfil (Paso 12: Compras, Puntos, Billetera) -->
+    <div class="perfil-nav-tabs">
+      <button 
+        type="button" 
+        class="tab-btn" 
+        [class.active]="pestanaPerfil() === 'compras'" 
+        (click)="pestanaPerfil.set('compras')"
+      >
+        🎟️ Mis Compras y Entradas ({{ comprasUsuario().length }})
+      </button>
+      <button 
+        type="button" 
+        class="tab-btn" 
+        [class.active]="pestanaPerfil() === 'historial'" 
+        (click)="pestanaPerfil.set('historial')"
+      >
+        📜 Historial de Puntos
+      </button>
+      <button 
+        type="button" 
+        class="tab-btn" 
+        [class.active]="pestanaPerfil() === 'billetera'" 
+        (click)="pestanaPerfil.set('billetera')"
+      >
+        💳 Billetera & Ficha Médica
+      </button>
+    </div>
+
     <!-- Sección de Mis Compras y Entradas Digitales (Tickets QR) -->
-    <section class="compras-section">
+    <section class="compras-section" *ngIf="pestanaPerfil() === 'compras'">
       <div class="section-title-group">
         <div class="title-with-badge">
           <h3>🎟️ Mis Compras y Entradas Digitales</h3>
@@ -73,7 +101,7 @@
 
       <!-- Grid de Compras -->
       <div *ngIf="!cargandoCompras() && comprasUsuario().length > 0" class="compras-grid">
-        <div *ngFor="let c of comprasUsuario()" class="compra-card" [class.compra-card-cancelada]="c.estadoQr === 'cancelada'">
+        <div *ngFor="let c of comprasMostradas()" class="compra-card" [class.compra-card-cancelada]="c.estadoQr === 'cancelada'">
           <div class="compra-card-header">
             <div class="compra-movie-info">
               <h4 class="compra-movie-title">{{ c.peliculaTitulo }}</h4>
@@ -90,6 +118,14 @@
           </div>
 
           <div class="compra-card-body">
+            <!-- Banner informativo si la reserva fue cancelada y reembolsada -->
+            <div *ngIf="c.estadoQr === 'cancelada'" class="compra-cancelada-banner">
+              <span class="icon-refund">💰</span>
+              <div class="refund-info">
+                <strong>Reserva Cancelada y Reembolsada</strong>
+                <p>El importe total de {{ c.montoTotal | precioArs }} fue reintegrado a tu Billetera Virtual (Saldo Crédito).</p>
+              </div>
+            </div>
             <div class="compra-detail-row">
               <span class="detail-label">🕒 Función:</span>
               <span class="detail-value">{{ c.horario || 'Función Programada' }}</span>
@@ -143,24 +179,32 @@
             </button>
 
             <a 
-              routerLink="/cartelera" 
+              [routerLink]="['/cartelera']" 
+              [queryParams]="{ peliculaId: c.peliculaId, peliculaTitulo: c.peliculaTitulo, tab: 'resenas' }"
               class="btn-action-resena"
-              title="Calificar y opinar sobre esta película en Cartelera"
+              title="Calificar y opinar directamente sobre esta película en Cartelera"
             >
               ⭐ Reseña
             </a>
 
             <button 
-              *ngIf="c.puedeCancelar" 
+              *ngIf="c.estadoQr !== 'cancelada' && c.estadoQr !== 'escaneado'" 
               type="button" 
               class="btn-action-cancelar" 
-              (click)="onCancelarCompra(c)"
+              (click)="abrirModalCancelacion(c)"
               [disabled]="cancelandoCompraId() === c.id"
             >
               {{ cancelandoCompraId() === c.id ? 'Cancelando...' : '❌ Cancelar Reserva' }}
             </button>
           </div>
         </div>
+      </div>
+
+      <!-- Paginación Progresiva de Compras para Rendimiento Óptimo -->
+      <div class="compras-paginacion-wrap" *ngIf="!cargandoCompras() && tieneMasCompras()">
+        <button type="button" class="btn-ver-mas-compras" (click)="cargarMasCompras()">
+          ⬇ Mostrar más compras ({{ comprasUsuario().length - comprasMostradas().length }} restantes)
+        </button>
       </div>
 
       <!-- Estado Vacío -->
@@ -175,7 +219,7 @@
 
 
     <!-- Sección de Historial de Puntos y Movimientos (RN-08) -->
-    <section class="history-section">
+    <section class="history-section" *ngIf="pestanaPerfil() === 'historial'">
       <div class="section-title-group">
         <h3>📜 Historial de Acreditaciones y Canjes</h3>
         <p>Registro transparente de movimientos de puntos de fidelidad.</p>
@@ -218,7 +262,7 @@
     </section>
 
     <!-- Detalles Adicionales del Perfil (RF-02) -->
-    <div class="details-grid">
+    <div class="details-grid" *ngIf="pestanaPerfil() === 'billetera'">
       <div class="detail-card">
         <h3>💳 Billetera Virtual (RN-09)</h3>
         <p class="saldo-text">{{ (user.saldoCredito ?? user.saldoBilletera ?? 0) | precioArs }}</p>
@@ -395,6 +439,78 @@
         </button>
         <button type="button" class="btn-ticket-close" (click)="onCerrarModalTicket()">
           Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interactivo de Cancelación y Reembolso a Billetera Virtual (Paso 12) -->
+  <div 
+    class="modal-ticket-overlay" 
+    *ngIf="compraParaCancelar() as compraACancelar" 
+    (click)="cerrarModalCancelacion()"
+  >
+    <div class="modal-cancelacion-card" (click)="$event.stopPropagation()">
+      <button type="button" class="btn-modal-close" (click)="cerrarModalCancelacion()" aria-label="Cerrar modal">
+        ✕
+      </button>
+
+      <div class="modal-cancel-header">
+        <span class="modal-cancel-icon">⚠️</span>
+        <h3 class="modal-cancel-title">¿Cancelar Reserva de Entradas?</h3>
+        <p class="modal-cancel-desc">
+          Se liberarán las butacas en la sala y se reembolsará el importe íntegro a tu Billetera Virtual.
+        </p>
+      </div>
+
+      <div class="modal-cancel-body">
+        <div class="cancel-summary-box">
+          <div class="cancel-summary-row">
+            <span class="cancel-summary-label">Película:</span>
+            <span class="cancel-summary-value title-gold">{{ compraACancelar.peliculaTitulo }}</span>
+          </div>
+          <div class="cancel-summary-row">
+            <span class="cancel-summary-label">Función y Sala:</span>
+            <span class="cancel-summary-value">{{ compraACancelar.horario }} — {{ compraACancelar.salaNombre }}</span>
+          </div>
+          <div class="cancel-summary-row">
+            <span class="cancel-summary-label">Butacas a Liberar:</span>
+            <div class="cancel-seats-list">
+              <span *ngFor="let ent of compraACancelar.entradas" class="seat-badge-pill pill-released">
+                {{ ent.codigoButaca }}
+              </span>
+            </div>
+          </div>
+          <div class="cancel-summary-row refund-highlight-row">
+            <span class="cancel-summary-label">Monto a Reintegrar:</span>
+            <span class="cancel-summary-value refund-amount-val">{{ compraACancelar.montoTotal | precioArs }} ARS</span>
+          </div>
+        </div>
+
+        <div class="cancel-notice-box">
+          <span class="notice-icon">💡</span>
+          <p>
+            El dinero se acreditará de inmediato en tu <strong>Billetera Virtual (Saldo Crédito)</strong> para que puedas utilizarlo en cualquier otra función o compra de candy bar cuando lo desees.
+          </p>
+        </div>
+      </div>
+
+      <div class="modal-cancel-actions">
+        <button 
+          type="button" 
+          class="btn-dismiss-cancel" 
+          (click)="cerrarModalCancelacion()"
+          [disabled]="cancelandoCompraId() === compraACancelar.id"
+        >
+          Conservar mi Reserva
+        </button>
+        <button 
+          type="button" 
+          class="btn-confirm-cancel" 
+          (click)="confirmarCancelacion()"
+          [disabled]="cancelandoCompraId() === compraACancelar.id"
+        >
+          {{ cancelandoCompraId() === compraACancelar.id ? 'Procesando Reembolso...' : '✓ Confirmar Cancelación y Reembolso' }}
         </button>
       </div>
     </div>

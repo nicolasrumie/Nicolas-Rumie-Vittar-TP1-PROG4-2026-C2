@@ -691,7 +691,15 @@ export class CompraRepository {
               .maybeSingle();
 
             if (fn) {
-              if (fn.hora_inicio) {
+              const fechaRaw = fn.hora_inicio || fn.fecha_hora || fn.fechaHora || fn.fecha;
+              if (fechaRaw) {
+                const fecha = new Date(fechaRaw);
+                if (!isNaN(fecha.getTime())) {
+                  horario = `${fecha.toLocaleDateString('es-AR')} - ${fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs (${fn.formato || '2D'})`;
+                  esFutura = fecha.getTime() > Date.now();
+                }
+              }
+              if (false) {
                 const fecha = new Date(fn.hora_inicio);
                 horario = `${fecha.toLocaleDateString('es-AR')} - ${fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs (${fn.formato || '2D'})`;
                 esFutura = fecha.getTime() > Date.now();
@@ -713,7 +721,7 @@ export class CompraRepository {
                 if (s?.nombre) salaNombre = s.nombre;
               }
             }
-          } catch {}
+          } catch { }
         }
 
         // 3. Obtener ítems de Candy Bar
@@ -738,7 +746,7 @@ export class CompraRepository {
               itemsCandy.push({ producto: nombreProd, cantidad: item.cantidad || 1 });
             }
           }
-        } catch {}
+        } catch { }
 
         const estadoQr = String(c.estado_qr || 'valido').toLowerCase();
         const puedeCancelar = estadoQr === 'valido' && esFutura;

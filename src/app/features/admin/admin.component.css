@@ -609,3 +609,11 @@
   font-weight: 500;
 }
 
+.help-text-adm {
+  font-size: 0.75rem;
+  color: var(--color-gold, #f5c518);
+  margin-top: 0.35rem;
+  display: block;
+  font-weight: 600;
+}
+

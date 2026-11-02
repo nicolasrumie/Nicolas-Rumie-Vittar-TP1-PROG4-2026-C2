@@ -21,10 +21,10 @@
  *   (Género, Formato, Edad e Idioma).
  */
 
-import { Component, inject, signal, computed } from '@angular/core';
+import { Component, inject, signal, computed, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { FuncionRepository, FuncionItem } from '../../core/repositories/funcion.repository';
 import { AuthService } from '../../core/services/auth.service';
@@ -41,12 +41,37 @@ import { RestrictEdadDirective } from '../../shared/directives/restrict-edad.dir
   templateUrl: './cartelera.component.html',
   styleUrl: './cartelera.component.css',
 })
-export class CarteleraComponent {
+export class CarteleraComponent implements OnInit {
   readonly peliculaService = inject(PeliculaService);
   readonly authService = inject(AuthService);
   readonly resenaService = inject(ResenaService);
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
+  ngOnInit(): void {
+    this.route.queryParams.subscribe(async (params) => {
+      const peliculaId = params['peliculaId'] || params['pelicula'];
+      const peliculaTitulo = params['peliculaTitulo'] || params['titulo'];
+      const tab = params['tab'] || 'funciones';
+
+      if (peliculaId || peliculaTitulo) {
+        if (this.peliculaService.peliculas().length === 0) {
+          await this.peliculaService.cargarPeliculas();
+        }
+        const pelis = this.peliculaService.peliculas();
+        const encontrada = pelis.find((p) =>
+          (peliculaId && p.id === peliculaId) ||
+          (peliculaTitulo && p.titulo && p.titulo.toLowerCase().trim() === String(peliculaTitulo).toLowerCase().trim())
+        );
+
+        if (encontrada) {
+          await this.abrirModalFunciones(encontrada, tab === 'resenas' ? 'resenas' : 'funciones');
+        }
+      }
+    });
+  }
+
 
   /**
    * Límite de películas visibles actualmente en la grilla para la paginación progresiva.

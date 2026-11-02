@@ -260,6 +260,7 @@
             <label>FECHA Y HORA DE INICIO</label>
             <input type="datetime-local" class="input-adm" [ngModel]="funcionForm().fechaHora"
               (ngModelChange)="funcionForm.update(f => ({ ...f, fechaHora: $event }))" />
+            <small class="help-text-adm">🛡️ Incluye control de solapamiento (+20 min de limpieza y ventilación).</small>
           </div>
 
           <div class="form-group-adm">

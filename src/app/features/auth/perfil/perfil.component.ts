@@ -10,7 +10,7 @@
  * cargada dinámicamente desde la base de datos Supabase (sin arreglos hardcodeados).
  */
 
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -39,11 +39,30 @@ export class PerfilComponent implements OnInit {
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
   // Estados de "Mis Compras y Entradas Adquiridas"
+  // Pestaña activa del perfil (Mis Compras, Historial de Puntos, Billetera y Ficha)
+  pestanaPerfil = signal<'compras' | 'historial' | 'billetera'>('compras');
+
+  // Estados de "Mis Compras y Entradas Adquiridas" (con paginación progresiva)
   comprasUsuario = signal<CompraUsuarioItem[]>([]);
   cargandoCompras = signal<boolean>(false);
+  limiteComprasVisibles = signal<number>(6);
+  readonly incrementoCompras = 6;
+
+  readonly comprasMostradas = computed(() => {
+    return this.comprasUsuario().slice(0, this.limiteComprasVisibles());
+  });
+
+  readonly tieneMasCompras = computed(() => {
+    return this.limiteComprasVisibles() < this.comprasUsuario().length;
+  });
+
+  cargarMasCompras(): void {
+    this.limiteComprasVisibles.update((prev) => prev + this.incrementoCompras);
+  }
   ticketModalActivo = signal<CompraUsuarioItem | null>(null);
   ticketQrDataUrl = signal<string>('');
   cancelandoCompraId = signal<string | null>(null);
+  compraParaCancelar = signal<CompraUsuarioItem | null>(null);
 
   // Estados reactivos para la edición de la Ficha Personal y Médica (RF-02)
   editandoFicha = signal<boolean>(false);
@@ -207,18 +226,29 @@ export class PerfilComponent implements OnInit {
   }
 
   /**
-   * Cancela una compra futura liberando butacas y reintegrando el dinero a saldo_credito.
+   * Abre el modal interactivo de confirmación para cancelar una reserva.
    */
-  async onCancelarCompra(compra: CompraUsuarioItem): Promise<void> {
-    const usr = this.authService.usuario();
-    if (!usr) return;
+  abrirModalCancelacion(compra: CompraUsuarioItem): void {
+    this.compraParaCancelar.set(compra);
+  }
 
-    const confirmacion = confirm(`¿Estás seguro de que deseas cancelar tu compra para "${compra.peliculaTitulo}"? Se te reembolsarán $${compra.montoTotal.toLocaleString('es-AR')} ARS a tu Billetera Virtual.`);
-    if (!confirmacion) return;
+  cerrarModalCancelacion(): void {
+    this.compraParaCancelar.set(null);
+  }
+
+  /**
+   * Ejecuta la cancelación de la compra confirmada por el usuario en el modal.
+   * Libera las butacas en DB y reembolsa el 100% a la billetera virtual (saldo_credito).
+   */
+  async confirmarCancelacion(): Promise<void> {
+    const compra = this.compraParaCancelar();
+    const usr = this.authService.usuario();
+    if (!compra || !usr) return;
 
     this.cancelandoCompraId.set(compra.id);
     const res = await this.compraRepository.cancelarCompra(compra.id, usr.id);
     this.cancelandoCompraId.set(null);
+    this.cerrarModalCancelacion();
 
     if (res.exito) {
       if (res.nuevoSaldo !== undefined) {
@@ -239,6 +269,10 @@ export class PerfilComponent implements OnInit {
         texto: res.mensaje,
       });
     }
+  }
+
+  onCancelarCompra(compra: CompraUsuarioItem): void {
+    this.abrirModalCancelacion(compra);
   }
 
   /**
