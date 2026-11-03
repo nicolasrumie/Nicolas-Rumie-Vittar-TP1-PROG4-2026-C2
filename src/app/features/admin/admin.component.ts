@@ -232,6 +232,47 @@ export class AdminComponent implements OnInit {
     return { hayConflicto: false };
   });
 
+  /**
+   * Película reactiva seleccionada actualmente en el formulario de programación de salas.
+   */
+  readonly peliculaSeleccionadaProgramacion = computed<PeliculaCompleta | null>(() => {
+    const f = this.funcionForm();
+    if (!f.peliculaId) return null;
+    return this.peliculaService.peliculas().find((p) => p.id === f.peliculaId) || null;
+  });
+
+  /**
+   * Determina si una película tiene la preventa anticipada vigente (RN-10).
+   */
+  esPeliculaEnPreventa(peliculaId: string): boolean {
+    const peli = this.peliculaService.peliculas().find((p) => p.id === peliculaId);
+    if (!peli?.esPreventa) return false;
+    const ahora = new Date();
+    const fechaEstreno = peli.fechaEstreno ? new Date(peli.fechaEstreno) : null;
+    return !fechaEstreno || ahora < fechaEstreno;
+  }
+
+  /**
+   * Calcula la tarifa final de preventa asegurando un descuento real a favor del espectador (RN-10).
+   */
+  obtenerTarifaPreventa(peliculaId: string, precioBase: number): number {
+    const peli = this.peliculaService.peliculas().find((p) => p.id === peliculaId);
+    if (!peli?.esPreventa) return precioBase;
+    if (peli.precioPreventa && peli.precioPreventa > 0 && peli.precioPreventa < precioBase) {
+      return peli.precioPreventa;
+    }
+    // Descuento automático de preventa (30% s/ tarifa base según RN-10)
+    return Math.round((precioBase * 0.7) / 100) * 100;
+  }
+
+  /**
+   * Calcula el monto exacto de ahorro obtenido en preventa.
+   */
+  obtenerAhorroPreventa(peliculaId: string, precioBase: number): number {
+    const tarifa = this.obtenerTarifaPreventa(peliculaId, precioBase);
+    return Math.max(0, precioBase - tarifa);
+  }
+
   cargarMasPeliculasAbm(): void {
     this.limitePeliculasAbm.update((prev) => prev + 8);
   }

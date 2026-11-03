@@ -296,6 +296,11 @@
             <label>PRECIO BASE (ARS)</label>
             <input type="number" class="input-adm" [ngModel]="funcionForm().precioBase"
               (ngModelChange)="funcionForm.update(f => ({ ...f, precioBase: $event }))" />
+            @if (peliculaSeleccionadaProgramacion() && esPeliculaEnPreventa(peliculaSeleccionadaProgramacion()!.id)) {
+              <small class="help-text-adm text-preventa-adm">
+                🎟️ <strong>Película en Preventa:</strong> Tarifa final anticipada: <strong>{{ obtenerTarifaPreventa(peliculaSeleccionadaProgramacion()!.id, funcionForm().precioBase) | precioArs }}</strong> (Descuento aplicado: -{{ obtenerAhorroPreventa(peliculaSeleccionadaProgramacion()!.id, funcionForm().precioBase) | precioArs }}).
+              </small>
+            }
           </div>
 
         </div>
@@ -340,7 +345,14 @@
               <td>{{ fn.fechaHora | date:'dd/MM/yyyy HH:mm' }} hs</td>
               <td><span class="mini-tag">{{ fn.formato }}</span></td>
               <td>{{ fn.idioma | uppercase }}</td>
-              <td class="price-text">{{ fn.precioBase | precioArs }}</td>
+              <td class="price-text">
+                {{ fn.precioBase | precioArs }}
+                @if (esPeliculaEnPreventa(fn.peliculaId)) {
+                  <span class="badge-tag-preventa-mini">
+                    🎟️ PREVENTA: {{ obtenerTarifaPreventa(fn.peliculaId, fn.precioBase) | precioArs }}
+                  </span>
+                }
+              </td>
               <td>
                 <button class="btn-tb-delete" (click)="eliminarFuncion(fn)">🗑️ Cancelar Función</button>
               </td>

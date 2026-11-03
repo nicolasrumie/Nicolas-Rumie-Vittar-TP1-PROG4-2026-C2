@@ -212,13 +212,20 @@ export class ComprarComponent implements OnInit, OnDestroy {
       this.precioRegularSinDescuento.set(pBase);
 
       // Evaluación estricta de Preventa Real (RN-10)
-      if (peli?.esPreventa && peli.precioPreventa && peli.precioPreventa > 0) {
+      if (peli?.esPreventa) {
         const ahora = new Date();
         const fechaEstreno = peli.fechaEstreno ? new Date(peli.fechaEstreno) : null;
         if (!fechaEstreno || ahora < fechaEstreno) {
           this.esPreventaVigente.set(true);
-          this.ahorroPreventa.set(Math.max(0, pBase - peli.precioPreventa));
-          pBase = peli.precioPreventa;
+          // Si tiene un precio_preventa menor al precio base, aplica ese; de lo contrario aplica 30% de descuento (RN-10)
+          let tarifaFinal = pBase;
+          if (peli.precioPreventa && peli.precioPreventa > 0 && peli.precioPreventa < pBase) {
+            tarifaFinal = peli.precioPreventa;
+          } else {
+            tarifaFinal = Math.round((pBase * 0.7) / 100) * 100;
+          }
+          this.ahorroPreventa.set(pBase - tarifaFinal);
+          pBase = tarifaFinal;
         } else {
           this.esPreventaVigente.set(false);
           this.ahorroPreventa.set(0);
@@ -238,10 +245,16 @@ export class ComprarComponent implements OnInit, OnDestroy {
       let pBaseDemo = 9500;
       this.precioRegularSinDescuento.set(pBaseDemo);
 
-      if (peliDemo?.esPreventa && peliDemo.precioPreventa && peliDemo.precioPreventa > 0) {
+      if (peliDemo?.esPreventa) {
         this.esPreventaVigente.set(true);
-        this.ahorroPreventa.set(Math.max(0, pBaseDemo - peliDemo.precioPreventa));
-        pBaseDemo = peliDemo.precioPreventa;
+        let tarifaFinalDemo = pBaseDemo;
+        if (peliDemo.precioPreventa && peliDemo.precioPreventa > 0 && peliDemo.precioPreventa < pBaseDemo) {
+          tarifaFinalDemo = peliDemo.precioPreventa;
+        } else {
+          tarifaFinalDemo = Math.round((pBaseDemo * 0.7) / 100) * 100;
+        }
+        this.ahorroPreventa.set(pBaseDemo - tarifaFinalDemo);
+        pBaseDemo = tarifaFinalDemo;
       } else {
         this.esPreventaVigente.set(false);
         this.ahorroPreventa.set(0);
