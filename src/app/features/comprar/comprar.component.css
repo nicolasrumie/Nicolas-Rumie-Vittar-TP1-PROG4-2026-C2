@@ -531,6 +531,49 @@
   animation: fadeIn 0.3s ease;
 }
 
+/* RN-10: BANNER DE PREVENTA REAL CON TARIFA EXCLUSIVA */
+.preventa-activa-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(245, 158, 11, 0.15));
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-left: 4px solid #ef4444;
+  color: #fef2f2;
+  padding: 0.65rem 1rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  margin: 0.8rem 0;
+  box-shadow: 0 4px 15px rgba(239, 68, 68, 0.1);
+}
+
+.preventa-tag-badge {
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+}
+
+.preventa-texto del {
+  color: #94a3b8;
+  margin-right: 0.4rem;
+}
+
+.ahorro-badge {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  color: #34d399;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  margin-left: 0.4rem;
+}
+
 @keyframes slideUpFade {
   from {
     opacity: 0;

@@ -28,6 +28,7 @@ export interface PeliculaCompleta {
   posterUrl: string;
   bannerUrl?: string;
   esPreventa: boolean;
+  precioPreventa?: number;
   fechaEstreno: string;
   genero: string;
   generos: string[];

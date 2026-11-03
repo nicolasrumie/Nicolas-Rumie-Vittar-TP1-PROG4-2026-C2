@@ -54,6 +54,17 @@ export class LoginComponent {
   }
 
   /**
+   * Inicia sesión federada con Google OAuth vía Supabase.
+   */
+  async iniciarConGoogle(): Promise<void> {
+    this.errorMensaje.set(null);
+    const resultado = await this.authService.loginConGoogle();
+    if (!resultado.exito && resultado.mensaje) {
+      this.errorMensaje.set(resultado.mensaje);
+    }
+  }
+
+  /**
    * Conmutador de accesos rápidos: carga las credenciales en los inputs del formulario sin iniciar sesión directamente.
    */
   onSeleccionarRolDemoReal(rol: UserRole): void {

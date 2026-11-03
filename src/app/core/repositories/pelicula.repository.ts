@@ -50,6 +50,7 @@ export class PeliculaRepository {
         posterUrl: item.url_portada || item.poster_url || item.posterUrl || '',
         bannerUrl: item.banner_url || item.bannerUrl || item.url_portada,
         esPreventa: item.es_preventa ?? item.esPreventa ?? false,
+        precioPreventa: Number(item.precio_preventa ?? item.precioPreventa ?? 0),
         fechaEstreno: item.fecha_estreno || item.fechaEstreno || new Date().toISOString(),
         genero: generosLista.join(', '),
         generos: generosLista,
@@ -80,7 +81,8 @@ export class PeliculaRepository {
         formatos: pelicula.formatos && pelicula.formatos.length > 0 ? pelicula.formatos : ['2D'],
         idiomas: pelicula.idiomas && pelicula.idiomas.length > 0 ? pelicula.idiomas : ['castellano'],
         es_preventa: pelicula.esPreventa ?? false,
-        precio_preventa: 0.0,
+        precio_preventa: Number(pelicula.precioPreventa ?? 0),
+        fecha_estreno: pelicula.fechaEstreno || new Date().toISOString(),
       };
 
       console.log('PeliculaRepository: Insertando película en Supabase DB:', payload);
@@ -104,6 +106,7 @@ export class PeliculaRepository {
         clasificacionEtaria: data.clasificacion_edad,
         posterUrl: data.url_portada,
         esPreventa: data.es_preventa,
+        precioPreventa: Number(data.precio_preventa || 0),
         fechaEstreno: data.fecha_estreno || new Date().toISOString(),
         genero: Array.isArray(data.generos) ? data.generos.join(', ') : 'Acción',
         generos: Array.isArray(data.generos) ? data.generos : ['Acción'],
@@ -139,6 +142,8 @@ export class PeliculaRepository {
       if (pelicula.formatos !== undefined) payload.formatos = pelicula.formatos;
       if (pelicula.idiomas !== undefined) payload.idiomas = pelicula.idiomas;
       if (pelicula.esPreventa !== undefined) payload.es_preventa = pelicula.esPreventa;
+      if (pelicula.precioPreventa !== undefined) payload.precio_preventa = Number(pelicula.precioPreventa);
+      if (pelicula.fechaEstreno !== undefined) payload.fecha_estreno = pelicula.fechaEstreno;
 
       console.log(`PeliculaRepository: Actualizando película ${id} en Supabase DB:`, payload);
 

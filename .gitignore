@@ -51,3 +51,4 @@ src/environments/environment.development.ts
 
 # Documentation
 /docs/
+/docs/db

@@ -38,6 +38,7 @@ export interface PeliculaRow {
   posterUrl: string;
   bannerUrl?: string;
   esPreventa: boolean;
+  precioPreventa?: number;
   fechaEstreno: string;
   createdAt: string;
 }

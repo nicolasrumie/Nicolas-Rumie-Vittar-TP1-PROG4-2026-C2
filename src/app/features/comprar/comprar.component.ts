@@ -71,6 +71,11 @@ export class ComprarComponent implements OnInit, OnDestroy {
   // Precio base de la entrada
   precioBase = signal<number>(9500);
 
+  // Preventa y tarifa diferencial (RN-10)
+  esPreventaVigente = signal<boolean>(false);
+  ahorroPreventa = signal<number>(0);
+  precioRegularSinDescuento = signal<number>(9500);
+
   // Mapa geométrico base
   readonly mapaBase = signal<FilaAsientos[]>([]);
   readonly butacasOcupadasDB = signal<Set<string>>(new Set());
@@ -198,15 +203,49 @@ export class ComprarComponent implements OnInit, OnDestroy {
 
     if (fnEncontrada) {
       this.funcion.set(fnEncontrada);
-      this.precioBase.set(fnEncontrada.precioBase || 9500);
       if (peliEncontrada) {
         this.pelicula.set(peliEncontrada);
       }
+
+      const peli = peliEncontrada || this.pelicula();
+      let pBase = fnEncontrada.precioBase || 9500;
+      this.precioRegularSinDescuento.set(pBase);
+
+      // Evaluación estricta de Preventa Real (RN-10)
+      if (peli?.esPreventa && peli.precioPreventa && peli.precioPreventa > 0) {
+        const ahora = new Date();
+        const fechaEstreno = peli.fechaEstreno ? new Date(peli.fechaEstreno) : null;
+        if (!fechaEstreno || ahora < fechaEstreno) {
+          this.esPreventaVigente.set(true);
+          this.ahorroPreventa.set(Math.max(0, pBase - peli.precioPreventa));
+          pBase = peli.precioPreventa;
+        } else {
+          this.esPreventaVigente.set(false);
+          this.ahorroPreventa.set(0);
+        }
+      } else {
+        this.esPreventaVigente.set(false);
+        this.ahorroPreventa.set(0);
+      }
+
+      this.precioBase.set(pBase);
     } else {
       // Fallback demo si se entra directamente por la URL sin ID en DB
       const pelis = this.peliculaService.peliculas();
       const peliDemo = pelis.length > 0 ? pelis[0] : null;
       this.pelicula.set(peliDemo);
+
+      let pBaseDemo = 9500;
+      this.precioRegularSinDescuento.set(pBaseDemo);
+
+      if (peliDemo?.esPreventa && peliDemo.precioPreventa && peliDemo.precioPreventa > 0) {
+        this.esPreventaVigente.set(true);
+        this.ahorroPreventa.set(Math.max(0, pBaseDemo - peliDemo.precioPreventa));
+        pBaseDemo = peliDemo.precioPreventa;
+      } else {
+        this.esPreventaVigente.set(false);
+        this.ahorroPreventa.set(0);
+      }
 
       const fnDemoItem: FuncionItem = {
         id: targetFnId,
@@ -217,10 +256,10 @@ export class ComprarComponent implements OnInit, OnDestroy {
         fechaHora: new Date().toISOString(),
         formato: '4D',
         idioma: 'castellano',
-        precioBase: 9500,
+        precioBase: pBaseDemo,
       };
       this.funcion.set(fnDemoItem);
-      this.precioBase.set(9500);
+      this.precioBase.set(pBaseDemo);
       this.compraService.funcionActiva.set(fnDemoItem);
     }
 

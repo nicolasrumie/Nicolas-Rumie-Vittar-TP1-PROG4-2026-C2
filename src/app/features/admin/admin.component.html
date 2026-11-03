@@ -635,6 +635,25 @@
         </div>
       </div>
 
+      @if (peliculaForm().esPreventa) {
+        <div class="form-row-adm">
+          <div class="form-group-adm">
+            <label>Tarifa de Preventa Exclusiva (ARS) *</label>
+            <input type="number" class="input-adm" min="0" step="500" placeholder="Ej. 6500"
+              [ngModel]="peliculaForm().precioPreventa"
+              (ngModelChange)="peliculaForm.update(f => ({ ...f, precioPreventa: +$event }))" />
+            <small style="color: #94a3b8; font-size: 0.78rem;">Tarifa diferencial aplicada durante la preventa (RN-10).</small>
+          </div>
+          <div class="form-group-adm">
+            <label>Fecha Oficial de Estreno *</label>
+            <input type="date" class="input-adm"
+              [ngModel]="peliculaForm().fechaEstreno"
+              (ngModelChange)="peliculaForm.update(f => ({ ...f, fechaEstreno: $event }))" />
+            <small style="color: #94a3b8; font-size: 0.78rem;">A partir de esta fecha, el valor retorna automáticamente al precio nominal.</small>
+          </div>
+        </div>
+      }
+
       <div class="form-group-adm">
         <label>URL Póster o Imagen de Portada *</label>
         <input type="text" class="input-adm" placeholder="https://..." [ngModel]="peliculaForm().posterUrl"

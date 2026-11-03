@@ -23,6 +23,19 @@
           }
         </div>
 
+        @if (esPreventaVigente()) {
+          <div class="preventa-activa-banner">
+            <span class="preventa-tag-badge">🎟️ TARIFA DE PREVENTA APLICADA</span>
+            <span class="preventa-texto">
+              Tarifa anticipada: <strong>{{ precioBase() | precioArs }}</strong>
+              (Precio regular: <del>{{ precioRegularSinDescuento() | precioArs }}</del>).
+              @if (ahorroPreventa() > 0) {
+                <span class="ahorro-badge">¡Ahorrás {{ ahorroPreventa() | precioArs }} por entrada!</span>
+              }
+            </span>
+          </div>
+        }
+
         @if (esMenorParaPelicula()) {
           <div class="alerta-etaria-banner">
             ⚠️ <strong>Aviso Legal INCAA (RN-01):</strong> Menor con obligación de concurrir acompañado de un adulto responsable (Calificación {{ pelicula()?.clasificacionEtaria }}).

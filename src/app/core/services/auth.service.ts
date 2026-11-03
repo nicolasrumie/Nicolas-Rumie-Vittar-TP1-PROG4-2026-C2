@@ -13,7 +13,7 @@ import { Injectable, signal, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { SupabaseService } from './supabase.service';
 import { UsuarioRepository } from '../repositories/usuario.repository';
-import { UserProfile, UserRole, ClientRegistrationDto } from '../models/user.model';
+import { UserProfile, UserRole, ClientRegistrationDto, GrupoSanguineo } from '../models/user.model';
 
 @Injectable({
   providedIn: 'root',
@@ -72,6 +72,21 @@ export class AuthService {
         let perfil = await this.usuarioRepository.obtenerPorId(session.user.id);
         if (!perfil && session.user.email) {
           perfil = await this.usuarioRepository.obtenerPorEmail(session.user.email);
+        }
+        if (!perfil && session.user.email) {
+          // Autoprovisión automática de perfil para usuarios federados con Google OAuth
+          const meta = session.user.user_metadata || {};
+          perfil = await this.usuarioRepository.crearPerfil({
+            email: session.user.email,
+            nombre: meta['given_name'] || meta['full_name'] || meta['name'] || 'Usuario',
+            apellido: meta['family_name'] || 'Google',
+            fechaNacimiento: meta['fechaNacimiento'] || '2000-01-01',
+            grupoSanguineo: (meta['grupoSanguineo'] as GrupoSanguineo) || '0+',
+            colorOjos: meta['colorOjos'] || 'Marrón',
+            diasVacacionesAnuales: Number(meta['diasVacacionesAnuales'] || 14),
+            authId: session.user.id,
+            rol: 'cliente',
+          });
         }
         if (perfil) {
           this.usuario.set(perfil);
@@ -135,6 +150,33 @@ export class AuthService {
       this.cargando.set(false);
       console.error('AuthService: Excepción durante el login:', err);
       return { exito: false, mensaje: 'Error de conexión con el servidor. Intente nuevamente.' };
+    }
+  }
+
+  /**
+   * Inicia sesión federada con Google OAuth mediante Supabase Auth (signInWithOAuth).
+   */
+  async loginConGoogle(): Promise<{ exito: boolean; mensaje?: string }> {
+    this.cargando.set(true);
+    try {
+      const { data, error } = await this.supabaseService.clientInstance.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/cartelera`,
+        },
+      });
+
+      if (error) {
+        this.cargando.set(false);
+        console.error('AuthService: Error en signInWithOAuth Google:', error.message);
+        return { exito: false, mensaje: error.message };
+      }
+
+      return { exito: true };
+    } catch (err: any) {
+      this.cargando.set(false);
+      console.error('AuthService: Excepción durante OAuth con Google:', err);
+      return { exito: false, mensaje: err.message || 'Error al iniciar sesión con Google.' };
     }
   }
 

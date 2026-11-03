@@ -105,4 +105,15 @@ export class RegisterComponent {
       this.errorMensaje.set(resultado.mensaje || 'Ocurrió un error durante el registro.');
     }
   }
+
+  /**
+   * Registro e inicio de sesión federado con Google OAuth vía Supabase.
+   */
+  async iniciarConGoogle(): Promise<void> {
+    this.errorMensaje.set(null);
+    const resultado = await this.authService.loginConGoogle();
+    if (!resultado.exito && resultado.mensaje) {
+      this.errorMensaje.set(resultado.mensaje);
+    }
+  }
 }
