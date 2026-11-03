@@ -14,6 +14,7 @@ import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
+import { CompraService } from '../../../core/services/compra.service';
 import { UsuarioRepository, HistorialPuntoItem } from '../../../core/repositories/usuario.repository';
 import { CompraRepository, CompraUsuarioItem } from '../../../core/repositories/compra.repository';
 import { PrecioArsPipe } from '../../../shared/pipes/precio-ars.pipe';
@@ -33,28 +34,60 @@ export class PerfilComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly usuarioRepository = inject(UsuarioRepository);
   private readonly compraRepository = inject(CompraRepository);
+  private readonly compraService = inject(CompraService);
 
   historialPuntos = signal<HistorialPuntoItem[]>([]);
   cargandoHistorial = signal<boolean>(false);
+  limiteHistorialVisible = signal<number>(10);
+  readonly incrementoHistorial = 5;
+
+  readonly historialMostrado = computed(() => {
+    return this.historialPuntos().slice(0, this.limiteHistorialVisible());
+  });
+
+  readonly tieneMasHistorial = computed(() => {
+    return this.limiteHistorialVisible() < this.historialPuntos().length;
+  });
+
+  cargarMasHistorial(): void {
+    this.limiteHistorialVisible.update((prev) => prev + this.incrementoHistorial);
+  }
+
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
-  // Estados de "Mis Compras y Entradas Adquiridas"
-  // Pestaña activa del perfil (Mis Compras, Historial de Puntos, Billetera y Ficha)
+  // Estados de "Mis Compras y Entradas Adquiridas" (con filtro y paginación progresiva de a 4)
   pestanaPerfil = signal<'compras' | 'historial' | 'billetera'>('compras');
 
-  // Estados de "Mis Compras y Entradas Adquiridas" (con paginación progresiva)
   comprasUsuario = signal<CompraUsuarioItem[]>([]);
+  filtroCompras = signal<'todas' | 'activas' | 'canceladas'>('todas');
   cargandoCompras = signal<boolean>(false);
-  limiteComprasVisibles = signal<number>(6);
-  readonly incrementoCompras = 6;
+  limiteComprasVisibles = signal<number>(4);
+  readonly incrementoCompras = 4;
+
+  readonly comprasFiltradas = computed(() => {
+    const f = this.filtroCompras();
+    const todas = this.comprasUsuario();
+    if (f === 'activas') {
+      return todas.filter((c) => c.estadoQr !== 'cancelada');
+    }
+    if (f === 'canceladas') {
+      return todas.filter((c) => c.estadoQr === 'cancelada');
+    }
+    return todas;
+  });
 
   readonly comprasMostradas = computed(() => {
-    return this.comprasUsuario().slice(0, this.limiteComprasVisibles());
+    return this.comprasFiltradas().slice(0, this.limiteComprasVisibles());
   });
 
   readonly tieneMasCompras = computed(() => {
-    return this.limiteComprasVisibles() < this.comprasUsuario().length;
+    return this.limiteComprasVisibles() < this.comprasFiltradas().length;
   });
+
+  cambiarFiltroCompras(filtro: 'todas' | 'activas' | 'canceladas'): void {
+    this.filtroCompras.set(filtro);
+    this.limiteComprasVisibles.set(4);
+  }
 
   cargarMasCompras(): void {
     this.limiteComprasVisibles.update((prev) => prev + this.incrementoCompras);
@@ -168,6 +201,7 @@ export class PerfilComponent implements OnInit {
         tipo: 'exito',
         texto: `¡Recarga exitosa! Se acreditaron $${monto} ARS en tu Billetera Virtual (Saldo Crédito). Saldo actual: $${res.nuevoSaldo}.`,
       });
+      await this.cargarHistorial();
     } else {
       this.mensajeOperacion.set({
         tipo: 'error',
@@ -257,12 +291,18 @@ export class PerfilComponent implements OnInit {
           prev ? { ...prev, saldoCredito: saldoActualizado, saldoBilletera: saldoActualizado } : null
         );
       }
+
+      // Desalojar butacas en tiempo real para que queden disponibles inmediatamente
+      const codigos = (compra.entradas || []).map((e) => e.codigoButaca);
+      this.compraService.desalojarButacas(codigos);
+
       this.mensajeOperacion.set({
         tipo: 'exito',
         texto: res.mensaje,
       });
       await this.cargarComprasUsuario();
       await this.cargarHistorial();
+      await this.refrescarDatosUsuario();
     } else {
       this.mensajeOperacion.set({
         tipo: 'error',

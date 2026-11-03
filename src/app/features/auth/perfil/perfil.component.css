@@ -287,11 +287,44 @@
 }
 
 .type-acred { background-color: rgba(16, 185, 129, 0.2); color: var(--color-success); }
-.type-canje { background-color: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+.type-canje { background-color: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+.type-debito { background-color: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+.type-reintegro { background-color: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
 
-.col-points { font-weight: 800; }
+.history-table th.th-points,
+.history-table th.th-monto {
+  text-align: right;
+}
+
+.col-points,
+.col-monto {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.col-monto {
+  color: var(--text-secondary);
+}
+
+.monto-destacado {
+  color: #38bdf8 !important;
+  font-weight: 800;
+}
+
+.pts-primary {
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+.pts-saldo-reintegro {
+  color: #38bdf8;
+  font-weight: 800;
+}
+
 .pts-plus { color: var(--color-success); }
 .pts-minus { color: var(--color-danger); }
+.pts-neutral { color: var(--text-muted, #94a3b8); font-weight: 500; }
 
 .loading-state, .empty-history {
   padding: 2rem;
@@ -551,6 +584,37 @@ select.input-compact option {
   border-radius: var(--radius-full, 9999px);
 }
 
+.compras-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.filter-chip {
+  padding: 0.45rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: var(--radius-full, 9999px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary, #9ca3af);
+  cursor: pointer;
+  transition: all var(--transition-fast, 0.2s);
+}
+
+.filter-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.filter-chip.active {
+  background: rgba(245, 197, 24, 0.15);
+  border-color: var(--color-gold, #f5c518);
+  color: var(--color-gold, #f5c518);
+}
+
 .compras-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -774,9 +838,19 @@ select.input-compact option {
   box-shadow: 0 4px 12px rgba(245, 197, 24, 0.35);
 }
 
-.btn-action-qr:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.btn-action-qr:disabled,
+.btn-action-pdf:disabled,
+.btn-action-resena:disabled,
+.btn-action-resena[disabled] {
+  opacity: 0.35 !important;
+  cursor: not-allowed !important;
+  pointer-events: none !important;
+  filter: grayscale(0.85) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #64748b !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 .btn-action-pdf {
@@ -791,7 +865,7 @@ select.input-compact option {
   transition: all var(--transition-fast, 0.2s);
 }
 
-.btn-action-pdf:hover {
+.btn-action-pdf:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.3);
 }
@@ -812,7 +886,7 @@ select.input-compact option {
   transition: all var(--transition-fast, 0.2s);
 }
 
-.btn-action-resena:hover {
+.btn-action-resena:hover:not(:disabled) {
   background: rgba(234, 179, 8, 0.25);
   border-color: #facc15;
   transform: translateY(-1px);

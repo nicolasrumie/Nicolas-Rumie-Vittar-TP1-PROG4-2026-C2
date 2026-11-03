@@ -41,23 +41,26 @@
         <span class="metric-value">{{ funciones().length }}</span>
         <span class="metric-subtitle">En {{ salas().length }} Salas de Cine</span>
       </div>
-      <div class="metric-card">
-        <span class="metric-title">Programa Fidelización (RN-08)</span>
-        <span class="metric-value">1,420</span>
-        <span class="metric-subtitle">Clientes con Puntos & Canjes</span>
+      <div class="metric-card metric-card-reportes" (click)="setTab('reportes')">
+        <span class="metric-title">Recaudación Acumulada</span>
+        <span class="metric-value">{{ (metricas()?.recaudacionTotal ?? 0) | precioArs }}</span>
+        <span class="metric-subtitle">Ver Reportes y Estadísticas 📊</span>
       </div>
     </div>
 
     <!-- PESTAÑAS DE NAVEGACIÓN Y SELECCIÓN DE SECCIÓN -->
     <div class="admin-tabs-nav">
       <button class="tab-btn" [class.active]="tabActiva() === 'peliculas'" (click)="setTab('peliculas')">
-        🎬 ABM de Películas ({{ peliculaService.peliculas().length }})
+        🎬 ABM Películas ({{ peliculaService.peliculas().length }})
       </button>
       <button class="tab-btn" [class.active]="tabActiva() === 'candy'" (click)="setTab('candy')">
         🍿 ABM Candy Bar ({{ candyService.productosFiltrados().length }})
       </button>
       <button class="tab-btn" [class.active]="tabActiva() === 'funciones'" (click)="setTab('funciones')">
         🏛️ Programación de Funciones & Salas ({{ funciones().length }})
+      </button>
+      <button class="tab-btn tab-btn-reportes" [class.active]="tabActiva() === 'reportes'" (click)="setTab('reportes')">
+        📊 Reportes & Estadísticas
       </button>
     </div>
 
@@ -248,7 +251,7 @@
 
           <div class="form-group-adm">
             <label>SALA DE PROYECCIÓN</label>
-            <select class="input-adm" [ngModel]="funcionForm().salaId"
+            <select class="input-adm" [class.input-error]="conflictoSolapamiento().hayConflicto" [ngModel]="funcionForm().salaId"
               (ngModelChange)="funcionForm.update(f => ({ ...f, salaId: $event }))">
               @for (sala of salas(); track sala.id) {
               <option [value]="sala.id">{{ sala.nombre }} (Capacidad: {{ sala.capacidad }})</option>
@@ -258,9 +261,14 @@
 
           <div class="form-group-adm">
             <label>FECHA Y HORA DE INICIO</label>
-            <input type="datetime-local" class="input-adm" [ngModel]="funcionForm().fechaHora"
+            <input type="datetime-local" class="input-adm" [class.input-error]="conflictoSolapamiento().hayConflicto"
+              [min]="minFechaHora()" [ngModel]="funcionForm().fechaHora"
               (ngModelChange)="funcionForm.update(f => ({ ...f, fechaHora: $event }))" />
-            <small class="help-text-adm">🛡️ Incluye control de solapamiento (+20 min de limpieza y ventilación).</small>
+            @if (conflictoSolapamiento().hayConflicto) {
+              <small class="help-text-adm text-danger-conflict">⚠️ Solapamiento detectado en esta sala.</small>
+            } @else {
+              <small class="help-text-adm help-text-success">✅ Horario y sala disponibles para proyectar.</small>
+            }
           </div>
 
           <div class="form-group-adm">
@@ -292,8 +300,20 @@
 
         </div>
 
-        <button class="btn-programar-fn" (click)="crearFuncion()">
-          ✨ Guardar y Programar Función
+        <!-- ALERTA REACTIVA EN VIVO DE SOLAPAMIENTO DE HORARIOS (OBSERVACIÓN 16) -->
+        @if (conflictoSolapamiento().hayConflicto) {
+        <div class="alerta-solapamiento-box">
+          <div class="alerta-solapamiento-icon">⛔</div>
+          <div class="alerta-solapamiento-text">
+            <strong>¡Conflicto de Horario en Sala Detectado!</strong>
+            <p>{{ conflictoSolapamiento().mensaje }}</p>
+          </div>
+        </div>
+        }
+
+        <button class="btn-programar-fn" [class.btn-programar-disabled]="conflictoSolapamiento().hayConflicto"
+          [disabled]="conflictoSolapamiento().hayConflicto" (click)="crearFuncion()">
+          {{ conflictoSolapamiento().hayConflicto ? '⛔ Horario Bloqueado por Solapamiento' : '✨ Guardar y Programar Función' }}
         </button>
       </div>
 
@@ -342,6 +362,176 @@
           </button>
         </div>
       }
+
+    </div>
+    }
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: MÓDULO DE REPORTES Y ESTADÍSTICAS DE GESTIÓN (OBSERVACIÓN 17)  -->
+    <!-- ===================================================================== -->
+    @if (tabActiva() === 'reportes') {
+    <div class="tab-content-panel reportes-panel">
+
+      <!-- TOOLBAR DE REPORTES -->
+      <div class="panel-toolbar reportes-toolbar">
+        <div class="reportes-header-info">
+          <h3>📊 Tablero Ejecutivo & Métricas de Gestión</h3>
+          <p class="panel-subtitle">
+            Análisis consolidado en tiempo real de taquilla, medios de pago, aforo de salas y transacciones.
+          </p>
+        </div>
+        <button class="btn-crear-nuevo btn-refrescar-reportes" (click)="cargarReportes()" [disabled]="cargandoReportes()">
+          {{ cargandoReportes() ? '⏳ Actualizando...' : '🔄 Actualizar Métricas' }}
+        </button>
+      </div>
+
+      <!-- KPIS EJECUTIVOS DESTACADOS -->
+      <div class="kpi-cards-grid">
+        <div class="kpi-box kpi-recaudacion">
+          <div class="kpi-top-row">
+            <span class="kpi-label">Recaudación Neta Total</span>
+            <span class="kpi-icon-badge">💰</span>
+          </div>
+          <span class="kpi-number kpi-number-green">{{ (metricas()?.recaudacionTotal ?? 0) | precioArs }}</span>
+          <span class="kpi-detail">
+            <strong>{{ metricas()?.comprasValidas ?? 0 }}</strong> compras efectivas aprobadas
+          </span>
+        </div>
+
+        <div class="kpi-box kpi-entradas">
+          <div class="kpi-top-row">
+            <span class="kpi-label">Entradas Vendidas</span>
+            <span class="kpi-icon-badge">🎟️</span>
+          </div>
+          <span class="kpi-number">{{ metricas()?.entradasVendidas ?? 0 }}</span>
+          <span class="kpi-detail">Tickets emitidos en <strong>{{ funciones().length }}</strong> funciones</span>
+        </div>
+
+        <div class="kpi-box kpi-ocupacion">
+          <div class="kpi-top-row">
+            <span class="kpi-label">Aforo & Ocupación</span>
+            <span class="kpi-icon-badge">📈</span>
+          </div>
+          <span class="kpi-number">{{ metricas()?.ocupacionPromedio ?? 0 }}%</span>
+          <span class="kpi-detail">Capacidad promedio en salas programadas</span>
+        </div>
+
+        <div class="kpi-box kpi-cancelacion">
+          <div class="kpi-top-row">
+            <span class="kpi-label">Tasa de Cancelación</span>
+            <span class="kpi-icon-badge">🔄</span>
+          </div>
+          <span class="kpi-number">{{ metricas()?.tasaCancelacion ?? 0 }}%</span>
+          <span class="kpi-detail">
+            <strong>{{ metricas()?.comprasCanceladas ?? 0 }}</strong> transacciones con reintegro
+          </span>
+        </div>
+      </div>
+
+      <!-- RANKING DE PELÍCULAS MÁS TAQUILLERAS -->
+      <div class="reportes-section-card">
+        <div class="section-card-header">
+          <div class="section-title-box">
+            <h4>🏆 Ranking de Películas Más Taquilleras</h4>
+            <span class="section-badge-desc">Distribución de tickets y recaudación comercial</span>
+          </div>
+        </div>
+
+        <div class="ranking-list">
+          @for (item of metricas()?.rankingPeliculas; track item.peliculaId; let idx = $index) {
+          <div class="ranking-row-item">
+            <div class="ranking-pos-badge" [class.pos-top1]="idx === 0" [class.pos-top2]="idx === 1" [class.pos-top3]="idx === 2">
+              #{{ idx + 1 }}
+            </div>
+            <img [src]="item.posterUrl" [alt]="item.titulo" class="ranking-poster-thumb" />
+            <div class="ranking-info-col">
+              <span class="ranking-titulo">{{ item.titulo }}</span>
+              <span class="ranking-genero">{{ item.genero }}</span>
+              <div class="ranking-meter-track">
+                <div class="ranking-meter-fill" [style.width.%]="item.porcentaje"></div>
+              </div>
+            </div>
+            <div class="ranking-metric-col">
+              <span class="ranking-tickets-pill">{{ item.entradasVendidas }} entradas</span>
+              <span class="ranking-monto-total">{{ item.recaudacion | precioArs }}</span>
+            </div>
+          </div>
+          } @empty {
+          <div class="empty-table-msg">No se registran datos suficientes para generar el ranking aún.</div>
+          }
+        </div>
+      </div>
+
+      <!-- DESGLOSE EN DOS COLUMNAS: MEDIOS DE PAGO Y SALAS -->
+      <div class="reportes-two-cols-grid">
+
+        <!-- COLUMNA 1: MEDIOS DE PAGO -->
+        <div class="reportes-section-card">
+          <div class="section-card-header">
+            <div class="section-title-box">
+              <h4>💳 Distribución por Medios de Pago</h4>
+              <span class="section-badge-desc">Preferencias de transacción de los clientes</span>
+            </div>
+          </div>
+
+          <div class="breakdown-list">
+            @for (medio of metricas()?.mediosPago; track medio.medio) {
+            <div class="breakdown-row">
+              <div class="breakdown-header-line">
+                <span class="breakdown-name">
+                  @if (medio.medio.includes('Tarjeta') || medio.medio.includes('MercadoPago')) { 💳 }
+                  @else if (medio.medio.includes('Billetera')) { 📱 }
+                  @else { ⭐ }
+                  {{ medio.medio }}
+                </span>
+                <span class="breakdown-subval">{{ medio.cantidad }} transacciones ({{ medio.porcentaje }}%)</span>
+              </div>
+              <div class="breakdown-meter-track">
+                <div class="breakdown-meter-fill" [style.width.%]="medio.porcentaje"></div>
+              </div>
+              <div class="breakdown-footer-line">
+                <span class="breakdown-recaudacion">Volumen: <strong>{{ medio.monto | precioArs }}</strong></span>
+              </div>
+            </div>
+            } @empty {
+            <div class="empty-table-msg">Sin datos de medios de pago.</div>
+            }
+          </div>
+        </div>
+
+        <!-- COLUMNA 2: RENDIMIENTO POR SALA Y FORMATO -->
+        <div class="reportes-section-card">
+          <div class="section-card-header">
+            <div class="section-title-box">
+              <h4>🏛️ Rendimiento y Capacidad por Sala</h4>
+              <span class="section-badge-desc">Participación de taquilla por sala y tecnología</span>
+            </div>
+          </div>
+
+          <div class="breakdown-list">
+            @for (sala of metricas()?.rendimientoSalas; track sala.salaId) {
+            <div class="breakdown-row">
+              <div class="breakdown-header-line">
+                <span class="breakdown-name">
+                  🏛️ {{ sala.nombre }}
+                  <span class="format-badge-mini">{{ sala.formato }}</span>
+                </span>
+                <span class="breakdown-subval">{{ sala.entradasVendidas }} tickets</span>
+              </div>
+              <div class="breakdown-meter-track">
+                <div class="breakdown-meter-fill sala-fill" [style.width.%]="sala.porcentaje"></div>
+              </div>
+              <div class="breakdown-footer-line">
+                <span class="breakdown-recaudacion">Total Sala: <strong>{{ sala.recaudacion | precioArs }}</strong> ({{ sala.porcentaje }}%)</span>
+              </div>
+            </div>
+            } @empty {
+            <div class="empty-table-msg">Sin datos de salas.</div>
+            }
+          </div>
+        </div>
+
+      </div>
 
     </div>
     }

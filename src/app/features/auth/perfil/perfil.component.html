@@ -99,8 +99,36 @@
         Cargando tus entradas y tickets digitales...
       </div>
 
+      <!-- Filtros de Compras (Todas / Activas / Canceladas) -->
+      <div class="compras-filter-bar" *ngIf="!cargandoCompras() && comprasUsuario().length > 0">
+        <button 
+          type="button" 
+          class="filter-chip" 
+          [class.active]="filtroCompras() === 'todas'"
+          (click)="cambiarFiltroCompras('todas')"
+        >
+          Todas ({{ comprasUsuario().length }})
+        </button>
+        <button 
+          type="button" 
+          class="filter-chip" 
+          [class.active]="filtroCompras() === 'activas'"
+          (click)="cambiarFiltroCompras('activas')"
+        >
+          🎟️ Activas
+        </button>
+        <button 
+          type="button" 
+          class="filter-chip" 
+          [class.active]="filtroCompras() === 'canceladas'"
+          (click)="cambiarFiltroCompras('canceladas')"
+        >
+          ✖ Canceladas
+        </button>
+      </div>
+
       <!-- Grid de Compras -->
-      <div *ngIf="!cargandoCompras() && comprasUsuario().length > 0" class="compras-grid">
+      <div *ngIf="!cargandoCompras() && comprasMostradas().length > 0" class="compras-grid">
         <div *ngFor="let c of comprasMostradas()" class="compra-card" [class.compra-card-cancelada]="c.estadoQr === 'cancelada'">
           <div class="compra-card-header">
             <div class="compra-movie-info">
@@ -165,6 +193,7 @@
               class="btn-action-qr" 
               (click)="onVerTicketQr(c)"
               [disabled]="c.estadoQr === 'cancelada'"
+              [attr.title]="c.estadoQr === 'cancelada' ? 'Reserva cancelada' : 'Ver Ticket & Código QR'"
             >
               📱 Ver Ticket & QR
             </button>
@@ -173,12 +202,14 @@
               type="button" 
               class="btn-action-pdf" 
               (click)="onDescargarPdf(c)"
-              title="Descargar o Imprimir Ticket Oficial"
+              [disabled]="c.estadoQr === 'cancelada'"
+              [attr.title]="c.estadoQr === 'cancelada' ? 'Reserva cancelada' : 'Descargar o Imprimir Ticket Oficial'"
             >
               📥 PDF
             </button>
 
             <a 
+              *ngIf="c.estadoQr !== 'cancelada'"
               [routerLink]="['/cartelera']" 
               [queryParams]="{ peliculaId: c.peliculaId, peliculaTitulo: c.peliculaTitulo, tab: 'resenas' }"
               class="btn-action-resena"
@@ -186,6 +217,16 @@
             >
               ⭐ Reseña
             </a>
+
+            <button 
+              *ngIf="c.estadoQr === 'cancelada'"
+              type="button"
+              class="btn-action-resena"
+              disabled
+              title="No es posible calificar una función cancelada"
+            >
+              ⭐ Reseña
+            </button>
 
             <button 
               *ngIf="c.estadoQr !== 'cancelada' && c.estadoQr !== 'escaneado'" 
@@ -203,7 +244,7 @@
       <!-- Paginación Progresiva de Compras para Rendimiento Óptimo -->
       <div class="compras-paginacion-wrap" *ngIf="!cargandoCompras() && tieneMasCompras()">
         <button type="button" class="btn-ver-mas-compras" (click)="cargarMasCompras()">
-          ⬇ Mostrar más compras ({{ comprasUsuario().length - comprasMostradas().length }} restantes)
+          ⬇ Mostrar más compras ({{ comprasFiltradas().length - comprasMostradas().length }} restantes)
         </button>
       </div>
 
@@ -236,24 +277,47 @@
               <th>Fecha y Hora</th>
               <th>Tipo</th>
               <th>Concepto</th>
-              <th>Puntos</th>
+              <th class="th-points">Puntos</th>
+              <th class="th-monto">Pesos (ARS)</th>
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let h of historialPuntos()">
+            <tr *ngFor="let h of historialMostrado()">
               <td class="col-date">{{ h.creadoEn | date:'dd/MM/yyyy HH:mm' }}</td>
               <td>
-                <span class="type-pill" [class.type-acred]="h.tipo === 'acreditacion'" [class.type-canje]="h.tipo === 'canje'">
-                  {{ h.tipo === 'acreditacion' ? 'Acreditación +' : 'Canje -' }}
+                <span 
+                  class="type-pill" 
+                  [class.type-acred]="h.tipo === 'acreditacion' && !h.esReintegro" 
+                  [class.type-canje]="h.tipo === 'canje' && !h.esDebitoCancelacion"
+                  [class.type-debito]="h.tipo === 'canje' && h.esDebitoCancelacion"
+                  [class.type-reintegro]="h.esReintegro"
+                >
+                  {{ h.esReintegro ? 'Billetera 💳' : (h.tipo === 'acreditacion' ? 'Acreditación +' : (h.esDebitoCancelacion ? 'Débito -' : 'Canje -')) }}
                 </span>
               </td>
               <td>{{ h.concepto }}</td>
-              <td class="col-points" [class.pts-plus]="h.tipo === 'acreditacion'" [class.pts-minus]="h.tipo === 'canje'">
-                {{ h.tipo === 'acreditacion' ? '+' : '-' }}{{ h.puntos }} pts
+              <td class="col-points" [class.pts-plus]="h.tipo === 'acreditacion' && (h.puntosMostrados ?? 0) > 0" [class.pts-minus]="h.tipo === 'canje' && (h.puntosMostrados ?? 0) > 0">
+                <span *ngIf="(h.puntosMostrados ?? 0) > 0">
+                  {{ h.tipo === 'acreditacion' ? '+' : '-' }}{{ h.puntosMostrados }} pts
+                </span>
+                <span *ngIf="!h.puntosMostrados || h.puntosMostrados === 0" class="pts-neutral">—</span>
+              </td>
+              <td class="col-monto" [class.monto-destacado]="h.esReintegro">
+                <span *ngIf="(h.pesos ?? h.montoArs ?? 0) > 0">
+                  {{ h.esReintegro ? '+ ' : '' }}{{ (h.pesos ?? h.montoArs ?? 0) | precioArs }}
+                </span>
+                <span *ngIf="!(h.pesos ?? h.montoArs ?? 0)" class="pts-neutral">—</span>
               </td>
             </tr>
           </tbody>
         </table>
+
+        <!-- Paginación Progresiva de Historial (máximo 10 a la vez, cargando de a 5) -->
+        <div class="compras-paginacion-wrap" *ngIf="!cargandoHistorial() && tieneMasHistorial()">
+          <button type="button" class="btn-ver-mas-compras" (click)="cargarMasHistorial()">
+            ⬇ Mostrar más movimientos ({{ historialPuntos().length - historialMostrado().length }} restantes)
+          </button>
+        </div>
 
         <div *ngIf="!cargandoHistorial() && historialPuntos().length === 0" class="empty-history">
           No hay movimientos de puntos registrados aún.

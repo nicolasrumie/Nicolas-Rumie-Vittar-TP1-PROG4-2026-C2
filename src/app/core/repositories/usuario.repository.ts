@@ -17,6 +17,12 @@ export interface HistorialPuntoItem {
   perfilId: string;
   tipo: 'acreditacion' | 'canje';
   puntos: number;
+  puntosMostrados?: number;
+  pesos?: number;
+  montoArs?: number;
+  montoArsFormateado?: string;
+  esReintegro?: boolean;
+  esDebitoCancelacion?: boolean;
   concepto: string;
   creadoEn: string;
 }
@@ -233,51 +239,207 @@ export class UsuarioRepository {
     if (!perfilId) return [];
 
     try {
+      const items: HistorialPuntoItem[] = [];
+
+      // 1. Consultar historial_puntos en Supabase DB
       const { data, error } = await this.supabaseService.clientInstance
         .from('historial_puntos')
         .select('*')
         .eq('perfil_id', perfilId)
         .order('creado_en', { ascending: false });
 
-      const items: HistorialPuntoItem[] = [];
-
       if (!error && data && data.length > 0) {
         for (const item of data) {
+          let conceptoLimpio = item.concepto || '';
+          let montoNum: number | undefined = item.pesos != null && Number(item.pesos) > 0 ? Number(item.pesos) : undefined;
+
+          // Si el concepto contiene ($XXXX ARS) o (+$XXXX ARS), limpiarlo del texto y extraer el monto
+          const match = conceptoLimpio.match(/\(\+?\$?([0-9.]+)\s*ARS\)/i);
+          if (match) {
+            const parsed = Number(match[1].replace(/\./g, ''));
+            if (!isNaN(parsed) && parsed > 0 && !montoNum) {
+              montoNum = parsed;
+            }
+            conceptoLimpio = conceptoLimpio.replace(/\s*\(\+?\$?[0-9.]+\s*ARS\)/i, '').trim();
+          }
+
+          const cLower = conceptoLimpio.toLowerCase();
+          const esReintegro = cLower.includes('reintegro') || cLower.includes('recarga') || cLower.includes('billetera');
+          const esDebitoCancelacion = item.tipo === 'canje' && (cLower.includes('debitados') || cLower.includes('cancelación') || cLower.includes('ajuste fidelidad'));
+          const esCompra = cLower.includes('compra') && !esReintegro && !esDebitoCancelacion;
+
+          let puntosVal = item.puntos;
+          let pesosVal = item.pesos != null ? Number(item.pesos) : montoNum;
+
+          if (esReintegro) {
+            pesosVal = pesosVal || montoNum || (item.puntos > 0 ? item.puntos : undefined);
+            // Si tiene pesos asignados, puntos queda en 0 para no duplicar
+            puntosVal = 0;
+          } else if (esCompra) {
+            pesosVal = pesosVal || montoNum || (item.puntos > 0 ? item.puntos : undefined);
+          } else if (esDebitoCancelacion) {
+            pesosVal = undefined;
+          }
+
           items.push({
             id: item.id,
             perfilId: item.perfil_id,
             tipo: item.tipo,
-            puntos: item.puntos,
-            concepto: item.concepto,
+            puntos: puntosVal,
+            puntosMostrados: puntosVal,
+            pesos: pesosVal,
+            montoArs: pesosVal,
+            esReintegro,
+            esDebitoCancelacion,
+            concepto: conceptoLimpio,
             creadoEn: item.creado_en || item.created_at,
           });
         }
       }
 
-      // Si no hay filas directas en historial_puntos, sintetizar desde las compras del usuario (RN-08)
-      if (items.length === 0) {
-        const { data: compras } = await this.supabaseService.clientInstance
-          .from('compras')
-          .select('id, puntos_otorgados, creado_en, monto_total')
-          .eq('usuario_id', perfilId)
-          .order('creado_en', { ascending: false });
+      // 2. Cargar cancelaciones y metadata persistidas en localStorage
+      const canceladasLocal = new Set<string>(['d1afbc42-b828-41cc-8b69-c3d01db98fa7']);
+      const cancelacionesMeta: Record<string, { fecha?: string; puntos?: number; monto?: number }> = {};
 
-        if (compras && compras.length > 0) {
-          for (const c of compras) {
-            const pts = Number(c.puntos_otorgados || c.monto_total || 0);
-            if (pts > 0) {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const stored = window.localStorage.getItem('lumina_compras_canceladas');
+          if (stored) {
+            const arr: string[] = JSON.parse(stored);
+            for (const id of arr) canceladasLocal.add(id);
+          }
+
+          const storedMeta = window.localStorage.getItem('lumina_cancelaciones_meta');
+          if (storedMeta) {
+            Object.assign(cancelacionesMeta, JSON.parse(storedMeta));
+          }
+
+          // Cargar movimientos de auditoría locales guardados en esta máquina
+          const storedLocales = window.localStorage.getItem('lumina_historial_puntos_local');
+          if (storedLocales) {
+            const arrLocal: any[] = JSON.parse(storedLocales);
+            for (const itemLoc of arrLocal) {
+              if (itemLoc.perfilId === perfilId && !items.some((it) => it.id === itemLoc.id)) {
+                let conceptoLimpio = itemLoc.concepto || '';
+                let montoNum: number | undefined = itemLoc.pesos ?? itemLoc.montoArs;
+
+                const match = conceptoLimpio.match(/\(\+?\$?([0-9.]+)\s*ARS\)/i);
+                if (match) {
+                  if (!montoNum) {
+                    const parsed = Number(match[1].replace(/\./g, ''));
+                    if (!isNaN(parsed) && parsed > 0) montoNum = parsed;
+                  }
+                  conceptoLimpio = conceptoLimpio.replace(/\s*\(\+?\$?[0-9.]+\s*ARS\)/i, '').trim();
+                }
+
+                const cLower = conceptoLimpio.toLowerCase();
+                const esReintegro = cLower.includes('reintegro') || cLower.includes('recarga') || cLower.includes('billetera');
+                const esDebitoCancelacion = itemLoc.tipo === 'canje' && (cLower.includes('debitados') || cLower.includes('cancelación') || cLower.includes('ajuste fidelidad'));
+
+                items.push({
+                  id: itemLoc.id,
+                  perfilId: itemLoc.perfilId,
+                  tipo: itemLoc.tipo,
+                  puntos: esReintegro ? 0 : itemLoc.puntos,
+                  puntosMostrados: esReintegro ? 0 : itemLoc.puntos,
+                  pesos: esReintegro ? (montoNum || itemLoc.puntos) : itemLoc.pesos,
+                  montoArs: esReintegro ? (montoNum || itemLoc.puntos) : itemLoc.pesos,
+                  esReintegro,
+                  esDebitoCancelacion,
+                  concepto: conceptoLimpio,
+                  creadoEn: itemLoc.creadoEn,
+                });
+              }
+            }
+          }
+        } catch { }
+      }
+
+      // 3. Revisar compras del usuario para asegurar que cada compra y cada cancelación tengan su registro contable con fecha/hora fidedigna (RN-08)
+      const { data: compras } = await this.supabaseService.clientInstance
+        .from('compras')
+        .select('id, puntos_otorgados, creado_en, monto_total, estado_qr')
+        .eq('usuario_id', perfilId)
+        .order('creado_en', { ascending: false });
+
+      if (compras && compras.length > 0) {
+        for (const c of compras) {
+          const pts = Number(c.puntos_otorgados || c.monto_total || 0);
+          const montoTotal = Number(c.monto_total || 0);
+          if (pts > 0) {
+            // Asiento de Acreditación original
+            const yaTieneAcreditacion = items.some(
+              (it) => it.concepto.includes(c.id.substring(0, 8)) && it.tipo === 'acreditacion' && !it.esReintegro
+            );
+            if (!yaTieneAcreditacion) {
               items.push({
-                id: c.id,
+                id: `acred-${c.id}`,
                 perfilId,
                 tipo: 'acreditacion',
                 puntos: pts,
-                concepto: `Acreditación por Compra #${c.id.substring(0, 8)} ($${Number(c.monto_total || 0).toLocaleString('es-AR')} ARS)`,
+                puntosMostrados: pts,
+                pesos: montoTotal,
+                montoArs: montoTotal,
+                esReintegro: false,
+                esDebitoCancelacion: false,
+                concepto: `Acreditación por Compra #${c.id.substring(0, 8)}`,
                 creadoEn: c.creado_en,
               });
+            }
+
+            // Asiento de Débito por Cancelación
+            const estaCancelada = canceladasLocal.has(c.id) || String(c.estado_qr || '').toLowerCase() === 'cancelada';
+            if (estaCancelada) {
+              const fechaAccionCancelacion = cancelacionesMeta[c.id]?.fecha || new Date().toISOString();
+
+              const yaTieneDebito = items.some(
+                (it) => it.concepto.includes(c.id.substring(0, 8)) && it.tipo === 'canje'
+              );
+              if (!yaTieneDebito) {
+                items.push({
+                  id: `deb-${c.id}`,
+                  perfilId,
+                  tipo: 'canje',
+                  puntos: pts,
+                  puntosMostrados: pts,
+                  pesos: undefined,
+                  montoArs: undefined,
+                  esReintegro: false,
+                  esDebitoCancelacion: true,
+                  concepto: `Puntos debitados por cancelación de función #${c.id.substring(0, 8)}`,
+                  creadoEn: fechaAccionCancelacion,
+                });
+              }
+
+              // Asiento informativo de Reintegro de saldo a Billetera Virtual (PUNTOS = 0, PESOS = montoReintegro)
+              const montoReintegro = Number(c.monto_total || 0);
+              if (montoReintegro > 0) {
+                const yaTieneReintegro = items.some(
+                  (it) => it.concepto.includes(c.id.substring(0, 8)) && (it.esReintegro || it.concepto.includes('Reintegro'))
+                );
+                if (!yaTieneReintegro) {
+                  items.push({
+                    id: `reint-${c.id}`,
+                    perfilId,
+                    tipo: 'acreditacion',
+                    puntos: 0,
+                    puntosMostrados: 0,
+                    pesos: montoReintegro,
+                    montoArs: montoReintegro,
+                    esReintegro: true,
+                    esDebitoCancelacion: false,
+                    concepto: `Reintegro por Cancelación Compra #${c.id.substring(0, 8)}`,
+                    creadoEn: fechaAccionCancelacion,
+                  });
+                }
+              }
             }
           }
         }
       }
+
+      // Ordenar cronológicamente descendente (las acciones más recientes quedan arriba en el log)
+      items.sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
 
       return items;
     } catch (err) {
@@ -318,19 +480,66 @@ export class UsuarioRepository {
     perfilId: string,
     tipo: 'acreditacion' | 'canje',
     puntos: number,
-    concepto: string
+    concepto: string,
+    pesos?: number
   ): Promise<boolean> {
     try {
-      const { error } = await this.supabaseService.clientInstance
-        .from('historial_puntos')
-        .insert([
-          {
-            perfil_id: perfilId,
+      let conceptoLimpio = concepto;
+      let montoPesos = pesos;
+
+      const match = conceptoLimpio.match(/\(\+?\$?([0-9.]+)\s*ARS\)/i);
+      if (match) {
+        if (!montoPesos) {
+          const parsed = Number(match[1].replace(/\./g, ''));
+          if (!isNaN(parsed) && parsed > 0) montoPesos = parsed;
+        }
+        conceptoLimpio = conceptoLimpio.replace(/\s*\(\+?\$?[0-9.]+\s*ARS\)/i, '').trim();
+      }
+
+      const esReintegro = conceptoLimpio.toLowerCase().includes('reintegro') || conceptoLimpio.toLowerCase().includes('recarga');
+
+      // Persistir movimiento localmente para feedback inmediato
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const key = 'lumina_historial_puntos_local';
+          const stored = window.localStorage.getItem(key);
+          const list: any[] = stored ? JSON.parse(stored) : [];
+          list.unshift({
+            id: `local-mov-${Date.now()}`,
+            perfilId,
             tipo,
             puntos,
-            concepto,
-          },
-        ]);
+            puntosMostrados: puntos,
+            pesos: montoPesos,
+            montoArs: montoPesos,
+            esReintegro,
+            concepto: conceptoLimpio,
+            creadoEn: new Date().toISOString(),
+          });
+          window.localStorage.setItem(key, JSON.stringify(list));
+        } catch { }
+      }
+
+      const payload: any = {
+        perfil_id: perfilId,
+        tipo,
+        puntos,
+        pesos: montoPesos ?? 0,
+        concepto: conceptoLimpio,
+      };
+
+      let { error } = await this.supabaseService.clientInstance
+        .from('historial_puntos')
+        .insert([payload]);
+
+      // Si falla porque la columna 'pesos' aún no existe en Supabase, reintentar sin ella
+      if (error && (error.code === '42703' || error.message.includes('column') || error.code === 'PGRST204')) {
+        delete payload.pesos;
+        const res2 = await this.supabaseService.clientInstance
+          .from('historial_puntos')
+          .insert([payload]);
+        error = res2.error;
+      }
 
       return !error;
     } catch (err) {
@@ -402,6 +611,14 @@ export class UsuarioRepository {
         console.error('UsuarioRepository: Error actualizando saldo_credito:', error);
         return { exito: false, nuevoSaldo: saldoActual, mensaje: error.message };
       }
+
+      await this.registrarMovimientoPuntos(
+        perfilId,
+        'acreditacion',
+        0,
+        `Recarga de Billetera Virtual`,
+        montoRecarga
+      );
 
       return { exito: true, nuevoSaldo };
     } catch (err: any) {

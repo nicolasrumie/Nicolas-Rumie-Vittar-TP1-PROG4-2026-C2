@@ -430,7 +430,7 @@
                   <strong class="funcion-time-main">
                     {{ fn.fechaHora | date:'HH:mm' }} hs
                   </strong>
-                  <span class="funcion-time-end">hasta {{ (fn.fechaHora | date:'HH:mm') }} hs</span>
+                  <span class="funcion-time-end">hasta {{ calcularHoraFin(fn) }} hs</span>
                   <span class="tag-formato">
                     {{ fn.formato }}
                   </span>

@@ -17,12 +17,22 @@ import { AuthService } from '../../core/services/auth.service';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { CandyService, CandyItem } from '../../core/services/candy.service';
 import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/funcion.repository';
+import { CompraRepository, MetricasGestionDto } from '../../core/repositories/compra.repository';
 import { FormatoProyeccion } from '../../core/models/database.types';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
 
-type TabAdmin = 'peliculas' | 'candy' | 'funciones';
+type TabAdmin = 'peliculas' | 'candy' | 'funciones' | 'reportes';
+
+function obtenerFechaHoraLocal(date: Date = new Date()): string {
+  const anio = date.getFullYear();
+  const mes = String(date.getMonth() + 1).padStart(2, '0');
+  const dia = String(date.getDate()).padStart(2, '0');
+  const horas = String(date.getHours()).padStart(2, '0');
+  const minutos = String(date.getMinutes()).padStart(2, '0');
+  return `${anio}-${mes}-${dia}T${horas}:${minutos}`;
+}
 
 @Component({
   selector: 'app-admin',
@@ -42,6 +52,7 @@ export class AdminComponent implements OnInit {
   readonly peliculaService = inject(PeliculaService);
   readonly candyService = inject(CandyService);
   private readonly funcionRepository = inject(FuncionRepository);
+  private readonly compraRepository = inject(CompraRepository);
 
   // Lista fuertemente tipada de formatos y géneros para el bucle del template
   readonly formatosDisponibles: FormatoProyeccion[] = ['2D', '3D', '4D', '5D'];
@@ -59,6 +70,10 @@ export class AdminComponent implements OnInit {
 
   // Tab Activo
   tabActiva = signal<TabAdmin>('peliculas');
+
+  // Métricas y Reportes de Gestión (Observación 17)
+  metricas = signal<MetricasGestionDto | null>(null);
+  cargandoReportes = signal<boolean>(false);
 
   // Búsquedas en tiempo real para ABM
   busquedaPeliculaAbm = signal<string>('');
@@ -112,7 +127,7 @@ export class AdminComponent implements OnInit {
   }>({
     peliculaId: '',
     salaId: '',
-    fechaHora: new Date().toISOString().slice(0, 16),
+    fechaHora: obtenerFechaHoraLocal(),
     formato: '2D',
     idioma: 'subtitulada',
     precioBase: 4500,
@@ -161,6 +176,60 @@ export class AdminComponent implements OnInit {
     return this.limiteFuncionesAbm() < this.funciones().length;
   });
 
+  // Fecha y hora mínima (hoy y ahora en horario local) para impedir selección de horarios pasados
+  readonly minFechaHora = signal<string>(obtenerFechaHoraLocal());
+
+  // DETECCIÓN REACTIVA EN TIEMPO REAL DE SOLAPAMIENTO DE FUNCIONES (RN-OBS-16)
+  readonly conflictoSolapamiento = computed<{
+    hayConflicto: boolean;
+    peliculaConflicto?: string;
+    salaNombre?: string;
+    rangoHorario?: string;
+    mensaje?: string;
+  }>(() => {
+    const f = this.funcionForm();
+    if (!f.salaId || !f.fechaHora) return { hayConflicto: false };
+
+    const inicioNueva = new Date(f.fechaHora).getTime();
+    if (isNaN(inicioNueva)) return { hayConflicto: false };
+
+    const pelis = this.peliculaService.peliculas();
+    const peliculaSel = pelis.find((p) => p.id === f.peliculaId);
+    const salaSel = this.salas().find((s) => s.id === f.salaId);
+    const duracionNuevaMinutos = peliculaSel?.duracionMinutos || 120;
+    const TIEMPO_LIMPIEZA_MINUTOS = 20;
+    const finNueva = inicioNueva + (duracionNuevaMinutos + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+
+    const funcionesEnMismaSala = this.funciones().filter((fn) => fn.salaId === f.salaId);
+
+    for (const fnExistente of funcionesEnMismaSala) {
+      const inicioExistente = new Date(fnExistente.fechaHora).getTime();
+      if (isNaN(inicioExistente)) continue;
+
+      const peliExistente = pelis.find((p) => p.id === fnExistente.peliculaId);
+      const duracionExistente = fnExistente.duracionMinutos || peliExistente?.duracionMinutos || 120;
+      const finExistente = inicioExistente + (duracionExistente + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+
+      const haySolapamiento = inicioNueva < finExistente && finNueva > inicioExistente;
+
+      if (haySolapamiento) {
+        const horaInicioStr = new Date(inicioExistente).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        const horaFinStr = new Date(finExistente).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        const fechaStr = new Date(inicioExistente).toLocaleDateString('es-AR');
+
+        return {
+          hayConflicto: true,
+          peliculaConflicto: fnExistente.peliculaTitulo,
+          salaNombre: salaSel?.nombre || 'Sala seleccionada',
+          rangoHorario: `${horaInicioStr} a ${horaFinStr} hs`,
+          mensaje: `La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min film + 20 min limpieza y ventilación).`,
+        };
+      }
+    }
+
+    return { hayConflicto: false };
+  });
+
   cargarMasPeliculasAbm(): void {
     this.limitePeliculasAbm.update((prev) => prev + 8);
   }
@@ -175,6 +244,19 @@ export class AdminComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarDatosProgramacion();
+    this.cargarReportes();
+  }
+
+  async cargarReportes(): Promise<void> {
+    this.cargandoReportes.set(true);
+    try {
+      const data = await this.compraRepository.obtenerMetricasGestion();
+      this.metricas.set(data);
+    } catch (err) {
+      console.error('AdminComponent: Error al cargar reportes:', err);
+    } finally {
+      this.cargandoReportes.set(false);
+    }
   }
 
   async cargarDatosProgramacion(): Promise<void> {
@@ -197,6 +279,9 @@ export class AdminComponent implements OnInit {
   setTab(tab: TabAdmin): void {
     this.tabActiva.set(tab);
     this.notificacion.set(null);
+    if (tab === 'reportes') {
+      this.cargarReportes();
+    }
   }
 
   mostrarNotificacion(tipo: 'exito' | 'error', texto: string): void {
@@ -506,6 +591,10 @@ export class AdminComponent implements OnInit {
 
     if (res.exito) {
       this.mostrarNotificacion('exito', `¡Función para "${peliculaSel?.titulo}" programada exitosamente en ${salaSel?.nombre}!`);
+      this.funcionForm.update((prev) => ({
+        ...prev,
+        fechaHora: obtenerFechaHoraLocal(new Date(inicioNueva + 3 * 3600 * 1000)),
+      }));
       await this.cargarDatosProgramacion();
     } else {
       this.mostrarNotificacion('error', res.mensaje || 'Error al registrar la función.');

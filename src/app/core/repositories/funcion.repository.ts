@@ -117,23 +117,31 @@ export class FuncionRepository {
           return timeA - timeB;
         });
 
-        const dbList: FuncionItem[] = data.map((f: any) => ({
-          id: f.id,
-          peliculaId: f.pelicula_id,
-          peliculaTitulo: f.peliculas?.titulo || 'Película',
-          salaId: f.sala_id,
-          salaNombre: f.salas?.nombre || 'Sala de Cine',
-          fechaHora: f.hora_inicio || f.fecha_hora || new Date().toISOString(),
-          formato: f.formato || '2D',
-          idioma: f.idioma || 'subtitulada',
-          precioBase: Number(f.precio_base || 4500),
-          duracionMinutos: Number(f.peliculas?.duracion_minutos || f.duracion_minutos || 120),
-        }));
+        const dbList: FuncionItem[] = data.map((f: any) => {
+          let horaStr: string = f.hora_inicio || f.fecha_hora || new Date().toISOString();
+          // Si el timestamp viene de PostgreSQL sin 'Z' ni offset, normalizar a UTC para evitar desfases horarios
+          if (typeof horaStr === 'string' && !horaStr.endsWith('Z') && !horaStr.includes('+') && !horaStr.includes('-', 10)) {
+            horaStr = horaStr.replace(' ', 'T') + 'Z';
+          }
+          return {
+            id: f.id,
+            peliculaId: f.pelicula_id,
+            peliculaTitulo: f.peliculas?.titulo || 'Película',
+            salaId: f.sala_id,
+            salaNombre: f.salas?.nombre || 'Sala de Cine',
+            fechaHora: horaStr,
+            formato: f.formato || '2D',
+            idioma: f.idioma || 'subtitulada',
+            precioBase: Number(f.precio_base || 4500),
+            duracionMinutos: Number(f.peliculas?.duracion_minutos || f.duracion_minutos || 120),
+          };
+        });
 
+        // Mantener sincronía reactiva fusionando ítems creados localmente
         const merged: FuncionItem[] = [...dbList];
         for (const itemMem of this._funcionesMemoria) {
           if (!merged.some((m) => m.id === itemMem.id)) {
-            merged.push(itemMem);
+            merged.unshift(itemMem);
           }
         }
         return merged;
@@ -172,6 +180,27 @@ export class FuncionRepository {
       const duracion = Number(funcion.duracionMinutos || 120);
       const fechaFinIso = new Date(new Date(fechaIso).getTime() + duracion * 60 * 1000).toISOString();
 
+      // Validación estricta de solapamiento en repositorio (RN-OBS-16)
+      const TIEMPO_LIMPIEZA_MINUTOS = 20;
+      const inicioTimestamp = new Date(fechaIso).getTime();
+      const finTimestamp = inicioTimestamp + (duracion + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+
+      const funcionesExistentes = await this.obtenerFunciones();
+      const colision = funcionesExistentes.find((fn) => {
+        if (fn.salaId !== funcion.salaId) return false;
+        const inicioExistente = new Date(fn.fechaHora).getTime();
+        const duracionExistente = Number(fn.duracionMinutos || 120);
+        const finExistente = inicioExistente + (duracionExistente + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
+        return inicioTimestamp < finExistente && finTimestamp > inicioExistente;
+      });
+
+      if (colision) {
+        return {
+          exito: false,
+          mensaje: `No se puede programar la función: colisiona con "${colision.peliculaTitulo}" en la misma sala (+20 min limpieza).`,
+        };
+      }
+
       // 2. Crear payload limpio según el esquema exacto de PostgreSQL
       const payload: any = {
         pelicula_id: funcion.peliculaId,
@@ -202,21 +231,18 @@ export class FuncionRepository {
         formato: funcion.formato || '2D',
         idioma: funcion.idioma || 'subtitulada',
         precioBase: Number(funcion.precioBase || 4500),
+        duracionMinutos: duracion,
       };
 
-      this._funcionesMemoria.push(funcionLocal);
-
       if (error) {
-        console.warn('FuncionRepository: Supabase RLS o restricción de tabla:', error.message);
-        if (error.message?.includes('row-level security') || error.message?.includes('RLS')) {
-          return {
-            exito: true,
-            mensaje: 'Función agregada correctamente.',
-          };
-        }
-        return { exito: true };
+        console.error('FuncionRepository: Error de Supabase al insertar función:', error.message);
+        return {
+          exito: false,
+          mensaje: `Error en base de datos: ${error.message}. (Asegurate de ejecutar ALTER TABLE public.funciones DISABLE ROW LEVEL SECURITY;)`,
+        };
       }
 
+      this._funcionesMemoria.push(funcionLocal);
       console.log('FuncionRepository: ¡Función insertada con éxito en Supabase DB!', data || funcionLocal);
       return { exito: true };
     } catch (e: any) {

@@ -352,9 +352,10 @@ export class CompraService {
   }
 
   /**
-   * Carga la función seleccionada y su película asociada.
+   * Carga la función seleccionada y su película asociada, reiniciando estados volátiles en tiempo real.
    */
   async iniciarSeleccionFuncion(funcionId: string): Promise<void> {
+    this.butacasOcupadasRealtime.set(new Set());
     const funciones = await this.funcionRepository.obtenerFunciones();
     const fn = funciones.find((f) => f.id === funcionId);
 
@@ -364,6 +365,40 @@ export class CompraService {
       const peli = pelis.find((p) => p.id === fn.peliculaId);
       if (peli) this.peliculaActiva.set(peli);
     }
+  }
+
+  /**
+   * Desaloja códigos de butacas del estado reactivo en tiempo real (útil tras cancelación de reserva).
+   */
+  desalojarButacas(codigos: string[]): void {
+    if (!codigos || codigos.length === 0) return;
+    const codigosNorm = new Set<string>();
+    for (const c of codigos) {
+      if (c && typeof c === 'string') {
+        const tr = c.trim().toUpperCase();
+        codigosNorm.add(tr);
+        codigosNorm.add(tr.replace(/\s+/g, ''));
+      }
+    }
+
+    this.butacasOcupadasRealtime.update((prev) => {
+      const nuevo = new Set(prev);
+      for (const item of Array.from(nuevo)) {
+        const itemNorm = item.trim().toUpperCase();
+        if (codigosNorm.has(itemNorm) || codigosNorm.has(itemNorm.replace(/\s+/g, ''))) {
+          nuevo.delete(item);
+        }
+      }
+      return nuevo;
+    });
+
+    for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
+      this.sesionesBloqueos.set(
+        sessId,
+        seats.filter((s) => !codigosNorm.has(s.trim().toUpperCase()))
+      );
+    }
+    this.recalcularButacasBloqueadas();
   }
 
   /**
@@ -628,7 +663,7 @@ export class CompraService {
       }
     });
 
-    // 3. Postgres Changes en tiempo real (cuando se confirman compras en DB)
+    // 3. Postgres Changes en tiempo real (cuando se confirman o cancelan compras en DB)
     channel
       .on(
         'postgres_changes',
@@ -649,17 +684,53 @@ export class CompraService {
       )
       .on(
         'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'entradas' },
+        (payload: any) => {
+          const row = payload?.old;
+          const cod = row?.codigo_butaca || row?.asiento_codigo;
+          if (cod) {
+            this.butacasOcupadasRealtime.update((prev) => {
+              const nuevo = new Set(prev);
+              nuevo.delete(cod);
+              return nuevo;
+            });
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'butacas' },
         (payload: any) => {
-          const row = payload?.new;
-          if (row && (row.funcion_id === funcionId || !row.funcion_id)) {
-            const cod = row.codigo || (row.numero_fila && row.numero_columna ? `${row.numero_fila}${row.numero_columna}` : null);
-            if (cod && (row.estado === 'ocupada' || row.reservada)) {
-              this.butacasOcupadasRealtime.update((prev) => new Set([...prev, cod]));
-              for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
-                this.sesionesBloqueos.set(sessId, seats.filter((s) => s !== cod));
+          if (payload.eventType === 'DELETE') {
+            const row = payload?.old;
+            const cod = row?.codigo || (row?.numero_fila && row?.numero_columna ? `${row.numero_fila}${row.numero_columna}` : null);
+            if (cod) {
+              this.butacasOcupadasRealtime.update((prev) => {
+                const nuevo = new Set(prev);
+                nuevo.delete(cod);
+                return nuevo;
+              });
+            }
+          } else {
+            const row = payload?.new;
+            if (row && (row.funcion_id === funcionId || !row.funcion_id)) {
+              const cod = row.codigo || (row.numero_fila && row.numero_columna ? `${row.numero_fila}${row.numero_columna}` : null);
+              if (cod) {
+                if (row.estado === 'ocupada' || (row.reservada && row.estado !== 'libre')) {
+                  this.butacasOcupadasRealtime.update((prev) => new Set([...prev, cod]));
+                  for (const [sessId, seats] of this.sesionesBloqueos.entries()) {
+                    this.sesionesBloqueos.set(sessId, seats.filter((s) => s !== cod));
+                  }
+                  this.recalcularButacasBloqueadas();
+                } else {
+                  // Butaca liberada (estado === 'libre' o reservada === false)
+                  this.butacasOcupadasRealtime.update((prev) => {
+                    const nuevo = new Set(prev);
+                    nuevo.delete(cod);
+                    return nuevo;
+                  });
+                }
               }
-              this.recalcularButacasBloqueadas();
             }
           }
         }

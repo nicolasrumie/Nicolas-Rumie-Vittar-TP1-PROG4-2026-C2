@@ -208,6 +208,14 @@ export class CarteleraComponent implements OnInit {
     this.pestanaModal.set(pestana);
   }
 
+  calcularHoraFin(fn: FuncionItem): string {
+    const inicio = new Date(fn.fechaHora).getTime();
+    if (isNaN(inicio)) return '';
+    const duracion = Number(fn.duracionMinutos || this.peliculaSeleccionadaModal()?.duracionMinutos || 120);
+    const fin = new Date(inicio + duracion * 60 * 1000);
+    return fin.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  }
+
   setHoverCalificacion(n: number): void {
     this.calificacionHover.set(n);
   }
