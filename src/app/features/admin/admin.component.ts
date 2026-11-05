@@ -199,7 +199,7 @@ export class AdminComponent implements OnInit {
     const peliculaSel = pelis.find((p) => p.id === f.peliculaId);
     const salaSel = this.salas().find((s) => s.id === f.salaId);
     const duracionNuevaMinutos = peliculaSel?.duracionMinutos || 120;
-    const TIEMPO_LIMPIEZA_MINUTOS = 20;
+    const TIEMPO_LIMPIEZA_MINUTOS = 30;
     const finNueva = inicioNueva + (duracionNuevaMinutos + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
 
     const funcionesEnMismaSala = this.funciones().filter((fn) => fn.salaId === f.salaId);
@@ -224,7 +224,7 @@ export class AdminComponent implements OnInit {
           peliculaConflicto: fnExistente.peliculaTitulo,
           salaNombre: salaSel?.nombre || 'Sala seleccionada',
           rangoHorario: `${horaInicioStr} a ${horaFinStr} hs`,
-          mensaje: `La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min film + 20 min limpieza y ventilación).`,
+          mensaje: `La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min film + 30 min limpieza y ventilación).`,
         };
       }
     }
@@ -588,7 +588,7 @@ export class AdminComponent implements OnInit {
     const peliculaSel = pelis.find((p) => p.id === f.peliculaId);
     const salaSel = salasData.find((s) => s.id === f.salaId);
     const duracionNuevaMinutos = peliculaSel?.duracionMinutos || 120;
-    const TIEMPO_LIMPIEZA_MINUTOS = 20;
+    const TIEMPO_LIMPIEZA_MINUTOS = 30;
 
     const inicioNueva = new Date(f.fechaHora).getTime();
     if (isNaN(inicioNueva)) {
@@ -599,9 +599,9 @@ export class AdminComponent implements OnInit {
     const finNueva = inicioNueva + (duracionNuevaMinutos + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
 
     // =========================================================================
-    // CONTROL DE SOLAPAMIENTO DE FUNCIONES EN SALA (Observación Docente #16)
+    // CONTROL DE SOLAPAMIENTO DE FUNCIONES EN SALA (RN-05 / RF-15)
     // Valida que en la sala elegida no exista otra función cuyo intervalo
-    // [inicio, fin + 20min limpieza] colisione con el intervalo solicitado.
+    // [inicio, fin + 30min limpieza] colisione con el intervalo solicitado.
     // =========================================================================
     const funcionesEnMismaSala = this.funciones().filter((fn) => fn.salaId === f.salaId);
 
@@ -623,7 +623,7 @@ export class AdminComponent implements OnInit {
 
         this.mostrarNotificacion(
           'error',
-          `⛔ CONFLICTO EN SALA: La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min proyección + 20 min limpieza). Por favor seleccioná otro horario o sala.`
+          `⛔ CONFLICTO EN SALA: La sala "${salaSel?.nombre || 'seleccionada'}" ya está reservada el ${fechaStr} de ${horaInicioStr} a ${horaFinStr} hs por "${fnExistente.peliculaTitulo}" (${duracionExistente} min proyección + 30 min limpieza). Por favor seleccioná otro horario o sala.`
         );
         return;
       }

@@ -180,8 +180,8 @@ export class FuncionRepository {
       const duracion = Number(funcion.duracionMinutos || 120);
       const fechaFinIso = new Date(new Date(fechaIso).getTime() + duracion * 60 * 1000).toISOString();
 
-      // Validación estricta de solapamiento en repositorio (RN-OBS-16)
-      const TIEMPO_LIMPIEZA_MINUTOS = 20;
+      // Validación estricta de solapamiento en repositorio (RN-05 / RF-15: 30 minutos de limpieza)
+      const TIEMPO_LIMPIEZA_MINUTOS = 30;
       const inicioTimestamp = new Date(fechaIso).getTime();
       const finTimestamp = inicioTimestamp + (duracion + TIEMPO_LIMPIEZA_MINUTOS) * 60 * 1000;
 
@@ -197,7 +197,7 @@ export class FuncionRepository {
       if (colision) {
         return {
           exito: false,
-          mensaje: `No se puede programar la función: colisiona con "${colision.peliculaTitulo}" en la misma sala (+20 min limpieza).`,
+          mensaje: `No se puede programar la función: colisiona con "${colision.peliculaTitulo}" en la misma sala (+30 min limpieza).`,
         };
       }
 
