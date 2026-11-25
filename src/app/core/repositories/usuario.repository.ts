@@ -767,6 +767,12 @@ export class UsuarioRepository {
     const saldo = Number(item.saldo_credito ?? item.saldo_billetera ?? item.saldoBilletera ?? 0);
     const meta = this.obtenerMetadatosLocales(item.email);
 
+    let rolAdminId = item.rol_admin_id || item.rolAdminId || null;
+    if (!rolAdminId && typeof window !== 'undefined' && window.localStorage && (item.id || item.auth_id)) {
+      const uId = item.id || item.auth_id;
+      rolAdminId = localStorage.getItem(`lumina_user_rol_admin_${uId}`) || null;
+    }
+
     return {
       id: item.id || item.auth_id || 'usr-temp',
       email: item.email || '',
@@ -780,6 +786,7 @@ export class UsuarioRepository {
       saldoCredito: saldo,
       saldoBilletera: saldo,
       puntosFidelidad: Number(item.puntos ?? item.puntos_fidelidad ?? item.puntosFidelidad ?? 0),
+      rolAdminId,
       avatarUrl: item.avatar_url || '',
       createdAt: item.creado_en || item.created_at || new Date().toISOString(),
       updatedAt: item.actualizado_en || item.updated_at || new Date().toISOString(),

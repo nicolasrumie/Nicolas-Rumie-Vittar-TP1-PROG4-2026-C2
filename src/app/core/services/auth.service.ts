@@ -13,7 +13,9 @@ import { Injectable, signal, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { SupabaseService } from './supabase.service';
 import { UsuarioRepository } from '../repositories/usuario.repository';
+import { RolAdminRepository } from '../repositories/rol-admin.repository';
 import { UserProfile, UserRole, ClientRegistrationDto, GrupoSanguineo } from '../models/user.model';
+import { ModuloAdmin } from '../models/rol-admin.model';
 
 @Injectable({
   providedIn: 'root',
@@ -21,6 +23,7 @@ import { UserProfile, UserRole, ClientRegistrationDto, GrupoSanguineo } from '..
 export class AuthService {
   private readonly supabaseService = inject(SupabaseService);
   private readonly usuarioRepository = inject(UsuarioRepository);
+  private readonly rolAdminRepository = inject(RolAdminRepository);
   private readonly router = inject(Router);
 
   /**
@@ -89,6 +92,7 @@ export class AuthService {
           });
         }
         if (perfil) {
+          perfil = await this.sincronizarPermisosRol(perfil);
           this.usuario.set(perfil);
           return;
         }
@@ -139,6 +143,7 @@ export class AuthService {
       }
 
       if (perfil) {
+        perfil = await this.sincronizarPermisosRol(perfil);
         this.usuario.set(perfil);
         this.cargando.set(false);
         return { exito: true };
@@ -328,12 +333,68 @@ export class AuthService {
     }
 
     if (perfil) {
+      perfil = await this.sincronizarPermisosRol(perfil);
       this.usuario.set(perfil);
       return { exito: true };
     }
 
     return { exito: false, mensaje: 'Error al autenticar usuario de prueba. Intente nuevamente.' };
   }
+
+  /**
+   * Sincroniza y resuelve los permisos sectoriales del rol administrativo (RN-19.1).
+   */
+  async sincronizarPermisosRol(perfil: UserProfile): Promise<UserProfile> {
+    if (perfil.rol !== 'admin') {
+      perfil.permisosAdmin = [];
+      return perfil;
+    }
+
+    // Si no tiene rolAdminId o es el superadmin predeterminado, acceso total a los 6 módulos
+    if (!perfil.rolAdminId || perfil.rolAdminId === 'rol-superadmin-fijo') {
+      perfil.permisosAdmin = [
+        'modulo_peliculas',
+        'modulo_candy',
+        'modulo_funciones',
+        'modulo_reportes',
+        'modulo_propuestas',
+        'modulo_roles',
+      ];
+      return perfil;
+    }
+
+    try {
+      const rolObj = await this.rolAdminRepository.obtenerRolPorId(perfil.rolAdminId);
+      if (rolObj && rolObj.activo) {
+        perfil.permisosAdmin = rolObj.permisos;
+      } else {
+        perfil.permisosAdmin = [];
+      }
+    } catch {
+      perfil.permisosAdmin = [];
+    }
+
+    return perfil;
+  }
+
+  /**
+   * Lista reactiva de módulos autorizados para el administrador activo (RF-19).
+   */
+  readonly permisosActivos = computed<ModuloAdmin[]>(() => {
+    const usr = this.usuario();
+    if (!usr || usr.rol !== 'admin') return [];
+    if (!usr.rolAdminId || usr.rolAdminId === 'rol-superadmin-fijo') {
+      return [
+        'modulo_peliculas',
+        'modulo_candy',
+        'modulo_funciones',
+        'modulo_reportes',
+        'modulo_propuestas',
+        'modulo_roles',
+      ];
+    }
+    return (usr.permisosAdmin as ModuloAdmin[]) || [];
+  });
 
   /**
    * Actualiza los puntos de fidelidad del usuario activo en la signal reactiva local.
@@ -352,11 +413,30 @@ export class AuthService {
    * Evalúa si el usuario activo tiene permiso para acceder a un módulo administrativo (RF-19 / RN-19).
    * Si no posee rol sectorial acotado, actúa como Superadmin con acceso irrestricto.
    */
+  tienePermiso(modulo: ModuloAdmin): boolean {
+    return this.tienePermisoAdmin(modulo);
+  }
+
   tienePermisoAdmin(modulo: string): boolean {
     const usr = this.usuario();
     if (!usr || usr.rol !== 'admin') return false;
-    if (!usr.rolAdminId || !usr.permisosAdmin || usr.permisosAdmin.length === 0) return true;
-    return usr.permisosAdmin.includes(modulo);
+    if (!usr.rolAdminId || usr.rolAdminId === 'rol-superadmin-fijo') return true;
+    if (!usr.permisosAdmin || usr.permisosAdmin.length === 0) return false;
+    return usr.permisosAdmin.includes(modulo as ModuloAdmin);
+  }
+
+  /**
+   * Actualiza en caliente el rol administrativo y sus permisos en la sesión activa.
+   */
+  actualizarRolAdminUsuario(rolAdminId: string | null, permisos: ModuloAdmin[]): void {
+    this.usuario.update((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        rolAdminId,
+        permisosAdmin: permisos,
+      };
+    });
   }
 
   /**

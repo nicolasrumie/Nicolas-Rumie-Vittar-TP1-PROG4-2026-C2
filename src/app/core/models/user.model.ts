@@ -19,6 +19,8 @@
  * color de ojos y cantidad de días de vacaciones anuales.
  */
 
+import { ModuloAdmin } from './rol-admin.model';
+
 export type UserRole = 'invitado' | 'cliente' | 'empleado' | 'admin';
 
 export type GrupoSanguineo = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | '0+' | '0-';
@@ -37,7 +39,7 @@ export interface UserProfile {
   saldoBilletera: number; // Alias para compatibilidad
   puntosFidelidad: number; // Puntos acumulados intransferibles (RN-08)
   rolAdminId?: string | null; // RF-19: Rol administrativo sectorial configurable
-  permisosAdmin?: string[]; // RF-19: Lista de módulos habilitados ('modulo_peliculas', etc.)
+  permisosAdmin?: ModuloAdmin[]; // RF-19: Lista de módulos habilitados ('modulo_peliculas', etc.)
   avatarUrl?: string; // Almacenado en Supabase Storage (RNF-04)
   createdAt: string;
   updatedAt: string;

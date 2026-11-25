@@ -11,6 +11,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { roleGuard } from './core/guards/role.guard';
+import { adminSectionGuard } from './core/guards/admin-section.guard';
 
 export const routes: Routes = [
   // Ruta pública por defecto: Cartelera principal
@@ -68,10 +69,10 @@ export const routes: Routes = [
         (m) => m.EmpleadoComponent
       ),
   },
-  // Módulo de Administración Integral (Acceso restringido únicamente al rol 'admin')
+  // Módulo de Administración Integral (Acceso restringido únicamente al rol 'admin' con RBAC RN-19.3)
   {
     path: 'admin',
-    canActivate: [roleGuard(['admin'])],
+    canActivate: [roleGuard(['admin']), adminSectionGuard],
     loadComponent: () =>
       import('./features/admin/admin.component').then(
         (m) => m.AdminComponent

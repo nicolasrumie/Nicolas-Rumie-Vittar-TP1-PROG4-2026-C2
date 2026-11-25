@@ -13,6 +13,7 @@
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { CandyService, CandyItem } from '../../core/services/candy.service';
@@ -20,6 +21,14 @@ import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/fu
 import { CompraRepository, MetricasGestionDto } from '../../core/repositories/compra.repository';
 import { PropuestaRepository } from '../../core/repositories/propuesta.repository';
 import { PropuestaPelicula } from '../../core/models/propuesta.model';
+import { RolAdminRepository } from '../../core/repositories/rol-admin.repository';
+import {
+  RolAdministrativo,
+  ModuloAdmin,
+  MODULOS_SISTEMA,
+  UsuarioConRolAdmin,
+  ModuloInfo,
+} from '../../core/models/rol-admin.model';
 import { NotificacionService } from '../../core/services/notificacion.service';
 import { FormatoProyeccion } from '../../core/models/database.types';
 import { HeaderComponent } from '../../shared/components/header/header.component';
@@ -58,6 +67,8 @@ export class AdminComponent implements OnInit {
   private readonly compraRepository = inject(CompraRepository);
   private readonly propuestaRepository = inject(PropuestaRepository);
   private readonly notificacionService = inject(NotificacionService);
+  private readonly rolAdminRepository = inject(RolAdminRepository);
+  private readonly route = inject(ActivatedRoute);
 
   // Lista fuertemente tipada de formatos y géneros para el bucle del template
   readonly formatosDisponibles: FormatoProyeccion[] = ['2D', '3D', '4D', '5D'];
@@ -190,6 +201,31 @@ export class AdminComponent implements OnInit {
     idioma: 'subtitulada',
     precioBase: 4500,
   });
+
+  // --- ESTADOS Y MÓDULO DE ROLES ADMINISTRATIVOS (RF-19 / RN-19) ---
+  readonly modulosDisponibles: ModuloInfo[] = MODULOS_SISTEMA;
+  rolesAdmin = signal<RolAdministrativo[]>([]);
+  usuariosRoles = signal<UsuarioConRolAdmin[]>([]);
+  cargandoRoles = signal<boolean>(false);
+  subTabRoles = signal<'roles' | 'usuarios'>('roles');
+  modalRolAbierto = signal<boolean>(false);
+  editandoRolId = signal<string | null>(null);
+  modalErrorRol = signal<string | null>(null);
+  rolForm = signal<{
+    nombre: string;
+    descripcion: string;
+    permisos: ModuloAdmin[];
+    activo: boolean;
+  }>({
+    nombre: '',
+    descripcion: '',
+    permisos: [],
+    activo: true,
+  });
+  modalAsignarRolAbierto = signal<boolean>(false);
+  usuarioSeleccionadoAsignar = signal<UsuarioConRolAdmin | null>(null);
+  rolSeleccionadoParaAsignar = signal<string>('');
+  procesandoRol = signal<boolean>(false);
 
   // COMPUTED PROPERTIES Y PAGINACIÓN PROGRESIVA (8 ÍTEMS POR LOTE)
   readonly limitePeliculasAbm = signal<number>(8);
@@ -342,9 +378,19 @@ export class AdminComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.route.queryParams.subscribe((params) => {
+      const t = params['tab'] as TabAdmin;
+      if (t && ['peliculas', 'candy', 'funciones', 'reportes', 'propuestas', 'roles'].includes(t)) {
+        this.setTab(t);
+      } else {
+        this.ajustarPestanaPermitida();
+      }
+    });
+
     this.cargarDatosProgramacion();
     this.cargarReportes();
     this.cargarPropuestas();
+    this.cargarDatosRoles();
   }
 
   async cargarReportes(): Promise<void> {
@@ -376,13 +422,45 @@ export class AdminComponent implements OnInit {
     this.cargandoFunciones.set(false);
   }
 
+  ajustarPestanaPermitida(): void {
+    const tabToModulo: Record<TabAdmin, ModuloAdmin> = {
+      peliculas: 'modulo_peliculas',
+      candy: 'modulo_candy',
+      funciones: 'modulo_funciones',
+      reportes: 'modulo_reportes',
+      propuestas: 'modulo_propuestas',
+      roles: 'modulo_roles',
+    };
+    if (!this.puedeVerModulo(tabToModulo[this.tabActiva()])) {
+      const ordenTabs: TabAdmin[] = ['peliculas', 'candy', 'funciones', 'reportes', 'propuestas', 'roles'];
+      const permitida = ordenTabs.find((t) => this.puedeVerModulo(tabToModulo[t]));
+      if (permitida) {
+        this.tabActiva.set(permitida);
+      }
+    }
+  }
+
   setTab(tab: TabAdmin): void {
+    const tabToModulo: Record<TabAdmin, ModuloAdmin> = {
+      peliculas: 'modulo_peliculas',
+      candy: 'modulo_candy',
+      funciones: 'modulo_funciones',
+      reportes: 'modulo_reportes',
+      propuestas: 'modulo_propuestas',
+      roles: 'modulo_roles',
+    };
+    if (!this.puedeVerModulo(tabToModulo[tab])) {
+      this.mostrarNotificacion('error', `Acceso denegado: tu rol no posee permisos para el módulo de ${tab} (RN-19.3).`);
+      return;
+    }
     this.tabActiva.set(tab);
     this.notificacion.set(null);
     if (tab === 'reportes') {
       this.cargarReportes();
     } else if (tab === 'propuestas') {
       this.cargarPropuestas();
+    } else if (tab === 'roles') {
+      this.cargarDatosRoles();
     }
   }
 
@@ -851,6 +929,197 @@ export class AdminComponent implements OnInit {
       }
     } finally {
       this.procesandoPropuesta.set(false);
+    }
+  }
+
+  // =========================================================================
+  // 6. MÉTODOS ABM ROLES ADMINISTRATIVOS Y ASIGNACIÓN (RF-19 / RN-19)
+  // =========================================================================
+  async cargarDatosRoles(): Promise<void> {
+    this.cargandoRoles.set(true);
+    try {
+      const [roles, usuarios] = await Promise.all([
+        this.rolAdminRepository.obtenerRoles(),
+        this.rolAdminRepository.obtenerUsuariosConRoles(),
+      ]);
+      this.rolesAdmin.set(roles);
+      this.usuariosRoles.set(usuarios);
+    } catch (e) {
+      console.error('AdminComponent: Error al cargar roles y usuarios:', e);
+      this.mostrarNotificacion('error', 'Error al cargar roles y permisos del sistema.');
+    } finally {
+      this.cargandoRoles.set(false);
+    }
+  }
+
+  cambiarSubTabRoles(sub: 'roles' | 'usuarios'): void {
+    this.subTabRoles.set(sub);
+  }
+
+  obtenerInfoModulo(cod: ModuloAdmin): ModuloInfo | undefined {
+    return this.modulosDisponibles.find((m) => m.codigo === cod);
+  }
+
+  abrirModalCrearRol(): void {
+    this.editandoRolId.set(null);
+    this.modalErrorRol.set(null);
+    this.rolForm.set({
+      nombre: '',
+      descripcion: '',
+      permisos: [],
+      activo: true,
+    });
+    this.modalRolAbierto.set(true);
+  }
+
+  abrirModalEditarRol(rol: RolAdministrativo): void {
+    this.editandoRolId.set(rol.id);
+    this.modalErrorRol.set(null);
+    this.rolForm.set({
+      nombre: rol.nombre,
+      descripcion: rol.descripcion,
+      permisos: [...rol.permisos],
+      activo: rol.activo,
+    });
+    this.modalRolAbierto.set(true);
+  }
+
+  cerrarModalRol(): void {
+    this.modalRolAbierto.set(false);
+    this.editandoRolId.set(null);
+    this.modalErrorRol.set(null);
+  }
+
+  togglePermisoEnForm(modulo: ModuloAdmin): void {
+    const actuales = this.rolForm().permisos;
+    if (actuales.includes(modulo)) {
+      this.rolForm.update((f) => ({
+        ...f,
+        permisos: f.permisos.filter((p) => p !== modulo),
+      }));
+    } else {
+      this.rolForm.update((f) => ({
+        ...f,
+        permisos: [...f.permisos, modulo],
+      }));
+    }
+  }
+
+  tienePermisoEnForm(modulo: ModuloAdmin): boolean {
+    return this.rolForm().permisos.includes(modulo);
+  }
+
+  async guardarRol(): Promise<void> {
+    const f = this.rolForm();
+    if (!f.nombre.trim()) {
+      this.modalErrorRol.set('Debes ingresar un nombre para el rol.');
+      return;
+    }
+    if (f.permisos.length === 0) {
+      this.modalErrorRol.set('Debes seleccionar al menos un módulo/permiso para este rol.');
+      return;
+    }
+
+    this.procesandoRol.set(true);
+    try {
+      const editId = this.editandoRolId();
+      if (editId) {
+        const res = await this.rolAdminRepository.actualizarRol(editId, {
+          nombre: f.nombre.trim(),
+          descripcion: f.descripcion.trim(),
+          permisos: f.permisos,
+          activo: f.activo,
+        });
+        if (res.exito) {
+          this.mostrarNotificacion('exito', `Rol "${f.nombre}" actualizado correctamente.`);
+          this.cerrarModalRol();
+          await this.cargarDatosRoles();
+        } else {
+          this.modalErrorRol.set(res.mensaje || 'Error al actualizar el rol.');
+        }
+      } else {
+        const res = await this.rolAdminRepository.crearRol({
+          nombre: f.nombre.trim(),
+          descripcion: f.descripcion.trim(),
+          permisos: f.permisos,
+          activo: f.activo,
+        });
+        if (res.exito) {
+          this.mostrarNotificacion('exito', `Rol "${f.nombre}" creado exitosamente.`);
+          this.cerrarModalRol();
+          await this.cargarDatosRoles();
+        } else {
+          this.modalErrorRol.set(res.mensaje || 'Error al crear el rol.');
+        }
+      }
+    } finally {
+      this.procesandoRol.set(false);
+    }
+  }
+
+  async eliminarRolAdmin(rol: RolAdministrativo): Promise<void> {
+    if (rol.esSistema) {
+      this.mostrarNotificacion('error', 'No se pueden eliminar los roles predeterminados del sistema.');
+      return;
+    }
+
+    if (!confirm(`¿Estás seguro de que deseas eliminar el rol "${rol.nombre}"? Los usuarios que lo tengan asignado perderán sus accesos asociados.`)) {
+      return;
+    }
+
+    this.procesandoRol.set(true);
+    try {
+      const res = await this.rolAdminRepository.eliminarRol(rol.id);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Rol "${rol.nombre}" eliminado correctamente.`);
+        await this.cargarDatosRoles();
+      } else {
+        this.mostrarNotificacion('error', res.mensaje || 'Error al eliminar rol.');
+      }
+    } finally {
+      this.procesandoRol.set(false);
+    }
+  }
+
+  abrirModalAsignarRol(usuario: UsuarioConRolAdmin): void {
+    this.usuarioSeleccionadoAsignar.set(usuario);
+    this.rolSeleccionadoParaAsignar.set(usuario.rolAdminId || '');
+    this.modalAsignarRolAbierto.set(true);
+  }
+
+  cerrarModalAsignarRol(): void {
+    this.modalAsignarRolAbierto.set(false);
+    this.usuarioSeleccionadoAsignar.set(null);
+    this.rolSeleccionadoParaAsignar.set('');
+  }
+
+  async confirmarAsignacionRol(): Promise<void> {
+    const usr = this.usuarioSeleccionadoAsignar();
+    if (!usr) return;
+
+    const rolId = this.rolSeleccionadoParaAsignar() || null;
+    this.procesandoRol.set(true);
+    try {
+      const res = await this.rolAdminRepository.asignarRolAUsuario(usr.id, rolId);
+      if (res.exito) {
+        // Si el usuario modificado es el usuario activo actual, sincronizar permisos de su sesión
+        const usuarioActivo = this.authService.usuario();
+        if (usuarioActivo && usuarioActivo.id === usr.id) {
+          const rolAsignado = this.rolesAdmin().find((r) => r.id === rolId);
+          await this.authService.actualizarRolAdminUsuario(
+            rolId,
+            rolAsignado ? rolAsignado.permisos : []
+          );
+        }
+
+        this.mostrarNotificacion('exito', `Rol asignado correctamente a ${usr.nombreCompleto}.`);
+        this.cerrarModalAsignarRol();
+        await this.cargarDatosRoles();
+      } else {
+        this.mostrarNotificacion('error', res.mensaje || 'Error al asignar rol.');
+      }
+    } finally {
+      this.procesandoRol.set(false);
     }
   }
 }

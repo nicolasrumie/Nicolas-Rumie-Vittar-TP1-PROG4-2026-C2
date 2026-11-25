@@ -736,6 +736,191 @@
     </div>
     }
 
+    <!-- ======================================================================= -->
+    <!-- PESTAÑA 6: ROLES Y PERMISOS ADMINISTRATIVOS (RBAC GRANULAR RF-19/RN-19) -->
+    <!-- ======================================================================= -->
+    @if (tabActiva() === 'roles' && puedeVerModulo('modulo_roles')) {
+    <div class="tab-content-panel roles-panel">
+      <div class="panel-header-row">
+        <div>
+          <h2>Gestión de Roles y Permisos (RBAC Granular)</h2>
+          <p class="subtitle-panel">
+            Control de acceso basado en roles con desacoplamiento modular de 6 áreas operativas independientes (RN-19).
+          </p>
+        </div>
+        <div class="header-actions">
+          @if (subTabRoles() === 'roles') {
+            <button class="btn-primary-adm" (click)="abrirModalCrearRol()">
+              <span>+</span> Nuevo Rol Administrativo
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- Subpestañas: Roles del Sistema vs Usuarios y Asignaciones -->
+      <div class="subtabs-roles-nav">
+        <button
+          type="button"
+          class="subtab-btn"
+          [class.active]="subTabRoles() === 'roles'"
+          (click)="cambiarSubTabRoles('roles')"
+        >
+          🛡️ Roles y Perfiles ({{ rolesAdmin().length }})
+        </button>
+        <button
+          type="button"
+          class="subtab-btn"
+          [class.active]="subTabRoles() === 'usuarios'"
+          (click)="cambiarSubTabRoles('usuarios')"
+        >
+          👥 Asignación a Usuarios ({{ usuariosRoles().length }})
+        </button>
+      </div>
+
+      <!-- VISTA SUBTAB 1: ABM DE ROLES -->
+      @if (subTabRoles() === 'roles') {
+        @if (cargandoRoles()) {
+          <div class="loading-state">
+            <span class="spinner"></span>
+            <p>Cargando roles del sistema...</p>
+          </div>
+        } @else {
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Rol</th>
+                  <th>Descripción</th>
+                  <th>Módulos Autorizados (Permisos)</th>
+                  <th>Estado</th>
+                  <th style="text-align: right;">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (rol of rolesAdmin(); track rol.id) {
+                  <tr>
+                    <td>
+                      <div class="role-name-cell">
+                        <strong>{{ rol.nombre }}</strong>
+                        @if (rol.esSistema) {
+                          <span class="badge-sistema">Predeterminado</span>
+                        }
+                      </div>
+                    </td>
+                    <td class="text-muted-cell">{{ rol.descripcion }}</td>
+                    <td>
+                      <div class="permisos-badges-wrap">
+                        @for (perm of rol.permisos; track perm) {
+                          <span class="badge-modulo-pill" [title]="obtenerInfoModulo(perm)?.descripcion || perm">
+                            {{ obtenerInfoModulo(perm)?.icono }} {{ obtenerInfoModulo(perm)?.nombre }}
+                          </span>
+                        }
+                      </div>
+                    </td>
+                    <td>
+                      <span class="status-pill" [class.status-activa]="rol.activo" [class.status-cancelada]="!rol.activo">
+                        {{ rol.activo ? 'Activo' : 'Inactivo' }}
+                      </span>
+                    </td>
+                    <td style="text-align: right;">
+                      <div class="actions-group-cell">
+                        <button class="btn-action-icon edit" title="Editar Rol" (click)="abrirModalEditarRol(rol)">
+                          ✏️
+                        </button>
+                        @if (!rol.esSistema) {
+                          <button class="btn-action-icon delete" title="Eliminar Rol" (click)="eliminarRolAdmin(rol)">
+                            🗑️
+                          </button>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="empty-table-msg">No hay roles configurados en la base de datos.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+
+      <!-- VISTA SUBTAB 2: ASIGNACIÓN A USUARIOS -->
+      @if (subTabRoles() === 'usuarios') {
+        @if (cargandoRoles()) {
+          <div class="loading-state">
+            <span class="spinner"></span>
+            <p>Cargando usuarios y perfiles...</p>
+          </div>
+        } @else {
+          <div class="table-responsive">
+            <table class="adm-table">
+              <thead>
+                <tr>
+                  <th>Usuario</th>
+                  <th>Email</th>
+                  <th>Rol General</th>
+                  <th>Rol Administrativo (RBAC)</th>
+                  <th>Módulos Habilitados</th>
+                  <th style="text-align: right;">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (usr of usuariosRoles(); track usr.id) {
+                  <tr>
+                    <td>
+                      <strong>{{ usr.nombreCompleto }}</strong>
+                    </td>
+                    <td class="text-muted-cell">{{ usr.email }}</td>
+                    <td>
+                      <span class="role-badge" [class.admin-badge]="usr.rolGeneral === 'admin'">
+                        {{ usr.rolGeneral === 'admin' ? 'Administrador' : 'Cliente' }}
+                      </span>
+                    </td>
+                    <td>
+                      @if (usr.rolAdminNombre) {
+                        <span class="user-role-badge">
+                          🛡️ {{ usr.rolAdminNombre }}
+                        </span>
+                      } @else {
+                        <span class="text-muted-cell">Sin rol administrativo asignado</span>
+                      }
+                    </td>
+                    <td>
+                      <div class="permisos-badges-wrap">
+                        @if (usr.permisos && usr.permisos.length > 0) {
+                          @for (p of usr.permisos; track p) {
+                            <span class="badge-modulo-pill mini">
+                              {{ obtenerInfoModulo(p)?.icono }} {{ obtenerInfoModulo(p)?.nombre }}
+                            </span>
+                          }
+                        } @else if (usr.rolGeneral === 'admin') {
+                          <span class="badge-modulo-pill mini superadmin">Todos (Superadmin)</span>
+                        } @else {
+                          <span class="text-muted-cell">—</span>
+                        }
+                      </div>
+                    </td>
+                    <td style="text-align: right;">
+                      <button class="btn-action-assign" (click)="abrirModalAsignarRol(usr)">
+                        🔄 Asignar / Cambiar Rol
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="empty-table-msg">No se encontraron usuarios registrados.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </div>
+    }
+
   </div>
 
   <!-- ======================================================================= -->
@@ -1060,6 +1245,171 @@
       </button>
       <button type="button" class="btn-warning-modal" (click)="confirmarCancelacionTecnica()" [disabled]="procesandoCancelacionTecnica()">
         {{ procesandoCancelacionTecnica() ? 'Procesando Reembolsos...' : '⚠️ Confirmar Cancelación y Reembolso 100%' }}
+      </button>
+    </div>
+  </div>
+</div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL CREACIÓN / EDICIÓN DE ROL ADMINISTRATIVO (RF-19 / RN-19)            -->
+<!-- ========================================================================= -->
+@if (modalRolAbierto()) {
+<div class="modal-overlay" (click)="cerrarModalRol()">
+  <div class="modal-card modal-large-rol" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-box">
+        <span class="modal-tag">RF-19 / RN-19 • RBAC GRANULAR</span>
+        <h3>{{ editandoRolId() ? 'Editar Rol Administrativo' : 'Crear Nuevo Rol Administrativo' }}</h3>
+      </div>
+      <button class="btn-close-modal" (click)="cerrarModalRol()">✕</button>
+    </div>
+
+    <div class="modal-body-scroll">
+      @if (modalErrorRol()) {
+        <div class="alert-error-modal">
+          ⚠️ {{ modalErrorRol() }}
+        </div>
+      }
+
+      <div class="form-group-adm">
+        <label>Nombre del Rol *</label>
+        <input
+          type="text"
+          class="input-adm"
+          placeholder="Ej: Programador de Salas, Supervisor de Candy..."
+          [ngModel]="rolForm().nombre"
+          (ngModelChange)="rolForm.update(f => ({ ...f, nombre: $event }))"
+        />
+      </div>
+
+      <div class="form-group-adm">
+        <label>Descripción de Responsabilidades</label>
+        <textarea
+          class="input-adm textarea-adm"
+          rows="2"
+          placeholder="Describe brevemente las tareas y facultades asociadas a este rol..."
+          [ngModel]="rolForm().descripcion"
+          (ngModelChange)="rolForm.update(f => ({ ...f, descripcion: $event }))"
+        ></textarea>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Módulos Operativos Permitidos (Desacoplamiento Modular - RN-19) *</label>
+        <p class="form-help-text">
+          Selecciona cada módulo independiente al que tendrá acceso el personal con este rol:
+        </p>
+        <div class="modulos-checkbox-grid">
+          @for (mod of modulosDisponibles; track mod.codigo) {
+            <div
+              class="modulo-card-selector"
+              [class.selected]="tienePermisoEnForm(mod.codigo)"
+              (click)="togglePermisoEnForm(mod.codigo)"
+            >
+              <div class="selector-icon">{{ mod.icono }}</div>
+              <div class="selector-content">
+                <strong>{{ mod.nombre }}</strong>
+                <p>{{ mod.descripcion }}</p>
+              </div>
+              <input
+                type="checkbox"
+                [checked]="tienePermisoEnForm(mod.codigo)"
+                (click)="$event.stopPropagation()"
+                (change)="togglePermisoEnForm(mod.codigo)"
+              />
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="form-group-adm checkbox-row">
+        <label class="checkbox-label-adm">
+          <input
+            type="checkbox"
+            [checked]="rolForm().activo"
+            (change)="rolForm.update(f => ({ ...f, activo: !f.activo }))"
+          />
+          <span>Rol Activo y Disponible para Asignación</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalRol()" [disabled]="procesandoRol()">
+        Cancelar
+      </button>
+      <button type="button" class="btn-submit-modal" (click)="guardarRol()" [disabled]="procesandoRol()">
+        {{ procesandoRol() ? 'Guardando...' : (editandoRolId() ? 'Guardar Cambios' : 'Crear Rol') }}
+      </button>
+    </div>
+  </div>
+</div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL ASIGNAR ROL ADMINISTRATIVO A USUARIO (RF-19 / RN-19)                -->
+<!-- ========================================================================= -->
+@if (modalAsignarRolAbierto() && usuarioSeleccionadoAsignar(); as usr) {
+<div class="modal-overlay" (click)="cerrarModalAsignarRol()">
+  <div class="modal-card modal-assign-rol" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-box">
+        <span class="modal-tag">RBAC • ASIGNACIÓN DE PRIVILEGIOS</span>
+        <h3>Asignar Rol Administrativo</h3>
+      </div>
+      <button class="btn-close-modal" (click)="cerrarModalAsignarRol()">✕</button>
+    </div>
+
+    <div class="modal-body-scroll">
+      <div class="user-summary-card">
+        <div class="user-avatar-placeholder">👤</div>
+        <div class="user-info">
+          <h4>{{ usr.nombreCompleto }}</h4>
+          <p>{{ usr.email }} • Rol base: <strong>{{ usr.rolGeneral }}</strong></p>
+        </div>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Seleccionar Rol Administrativo Configurado:</label>
+        <select
+          class="input-adm select-adm"
+          [ngModel]="rolSeleccionadoParaAsignar()"
+          (ngModelChange)="rolSeleccionadoParaAsignar.set($event)"
+        >
+          <option value="">-- Sin Rol Administrativo Específico --</option>
+          @for (rol of rolesAdmin(); track rol.id) {
+            <option [value]="rol.id" [disabled]="!rol.activo">
+              {{ rol.nombre }} {{ !rol.activo ? '(Inactivo)' : '' }} ({{ rol.permisos.length }} módulos)
+            </option>
+          }
+        </select>
+      </div>
+
+      <!-- Preview de permisos según rol seleccionado -->
+      @if (rolSeleccionadoParaAsignar(); as rolId) {
+        @for (r of rolesAdmin(); track r.id) {
+          @if (r.id === rolId) {
+            <div class="preview-permisos-box">
+              <span class="preview-title">Permisos que adquirirá el usuario:</span>
+              <div class="permisos-badges-wrap">
+                @for (p of r.permisos; track p) {
+                  <span class="badge-modulo-pill">
+                    {{ obtenerInfoModulo(p)?.icono }} {{ obtenerInfoModulo(p)?.nombre }}
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        }
+      }
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalAsignarRol()" [disabled]="procesandoRol()">
+        Cancelar
+      </button>
+      <button type="button" class="btn-submit-modal" (click)="confirmarAsignacionRol()" [disabled]="procesandoRol()">
+        {{ procesandoRol() ? 'Guardando...' : 'Confirmar Asignación' }}
       </button>
     </div>
   </div>
