@@ -22,6 +22,7 @@ import { HeaderComponent } from '../../../shared/components/header/header.compon
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { PropuestaRepository } from '../../../core/repositories/propuesta.repository';
 import { PropuestaPelicula } from '../../../core/models/propuesta.model';
+import { NotificacionService } from '../../../core/services/notificacion.service';
 import * as QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 
@@ -38,6 +39,7 @@ export class PerfilComponent implements OnInit {
   private readonly compraRepository = inject(CompraRepository);
   private readonly compraService = inject(CompraService);
   private readonly propuestaRepository = inject(PropuestaRepository);
+  private readonly notificacionService = inject(NotificacionService);
   private readonly route = inject(ActivatedRoute);
 
   historialPuntos = signal<HistorialPuntoItem[]>([]);
@@ -315,6 +317,9 @@ export class PerfilComponent implements OnInit {
     const compras = await this.compraRepository.obtenerComprasPorUsuario(usr.id);
     this.comprasUsuario.set(compras);
     this.cargandoCompras.set(false);
+
+    // Evaluar y emitir recordatorios preventivos de 24h y 2h (RF-12 / RNF-09)
+    this.notificacionService.evaluarRecordatoriosAutomaticos(compras);
   }
 
   /**
@@ -385,6 +390,20 @@ export class PerfilComponent implements OnInit {
       // Desalojar butacas en tiempo real para que queden disponibles inmediatamente
       const codigos = (compra.entradas || []).map((e) => e.codigoButaca);
       this.compraService.desalojarButacas(codigos);
+
+      // Emitir notificación de contingencia / cancelación de reserva (RF-12)
+      await this.notificacionService.crearNotificacion({
+        usuarioId: usr.id,
+        tipo: 'cancelacion_cine',
+        titulo: `⚠️ Reserva Cancelada: ${compra.peliculaTitulo}`,
+        mensaje: `Cancelaste tu reserva para ${compra.peliculaTitulo}. Se reintegraron $${compra.montoTotal} ARS a tu Billetera Virtual como saldo a favor.`,
+        enlace: '/perfil?tab=billetera',
+        datosAdicionales: {
+          compraId: compra.id,
+          peliculaTitulo: compra.peliculaTitulo,
+          montoReintegrado: compra.montoTotal,
+        },
+      });
 
       this.mensajeOperacion.set({
         tipo: 'exito',

@@ -63,6 +63,103 @@
 
       <!-- Si está autenticado (Cliente, Empleado o Admin) -->
       <div class="logged-user-bar" *ngIf="authService.estaAutenticado()">
+        
+        <!-- Centro de Notificaciones al Usuario (RF-12 / RNF-09) -->
+        <div class="notifications-widget-wrapper">
+          <button 
+            type="button" 
+            class="btn-notification-trigger" 
+            (click)="toggleNotificaciones()" 
+            [class.active]="notificacionService.panelAbierto()"
+            title="Centro de Notificaciones"
+            aria-label="Abrir centro de notificaciones"
+          >
+            <span class="bell-icon">🔔</span>
+            <span 
+              class="badge-unread-count" 
+              *ngIf="notificacionService.noLeidas() > 0"
+            >
+              {{ notificacionService.noLeidas() > 99 ? '99+' : notificacionService.noLeidas() }}
+            </span>
+          </button>
+
+          <!-- Menú Flotante Desplegable de Notificaciones -->
+          <div 
+            class="notifications-dropdown-panel" 
+            *ngIf="notificacionService.panelAbierto()"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="panel-arrow-notch"></div>
+            
+            <div class="dropdown-header">
+              <div class="dropdown-title-group">
+                <h4>Notificaciones</h4>
+                <span class="badge-unread-chip" *ngIf="notificacionService.noLeidas() > 0">
+                  {{ notificacionService.noLeidas() }} no leídas
+                </span>
+              </div>
+              <button 
+                type="button" 
+                class="btn-mark-all-read" 
+                (click)="marcarTodasLeidas()"
+                [disabled]="notificacionService.noLeidas() === 0"
+              >
+                ✓ Marcar leídas
+              </button>
+            </div>
+
+            <!-- Banner para solicitar Permiso Web Push si aún no está concedido (RNF-09) -->
+            <div 
+              class="push-banner-prompt" 
+              *ngIf="notificacionService.permisoPush() === 'default'"
+            >
+              <div class="push-prompt-content">
+                <span class="push-icon">⚡</span>
+                <div class="push-text">
+                  <strong>Activar Notificaciones Push</strong>
+                  <p>Recibí recordatorios de salas y contingencias en tiempo real.</p>
+                </div>
+              </div>
+              <button type="button" class="btn-enable-push" (click)="activarPush()">
+                Activar
+              </button>
+            </div>
+
+            <!-- Listado con Scroll de Notificaciones -->
+            <div class="notifications-list-container">
+              @for (notif of notificacionService.notificaciones(); track notif.id) {
+                <div 
+                  class="notification-item" 
+                  [class.unread]="!notif.leida"
+                  (click)="clickNotificacion(notif)"
+                >
+                  <div class="notif-type-icon">
+                    <span>{{ obtenerIconoNotificacion(notif.tipo) }}</span>
+                  </div>
+                  <div class="notif-content-wrap">
+                    <div class="notif-title-row">
+                      <strong class="notif-title">{{ notif.titulo }}</strong>
+                      <span class="notif-time">{{ notif.fechaCreacion | date:'dd/MM HH:mm' }}</span>
+                    </div>
+                    <p class="notif-message">{{ notif.mensaje }}</p>
+                    <div class="notif-link-hint" *ngIf="notif.enlace">
+                      <span>Ver detalles →</span>
+                    </div>
+                  </div>
+                  <div class="unread-dot" *ngIf="!notif.leida"></div>
+                </div>
+              } @empty {
+                <div class="empty-notifications">
+                  <span class="empty-bell">🔔</span>
+                  <p class="empty-text">No tenés notificaciones pendientes</p>
+                  <small class="empty-sub">Te avisaremos 24h y 2h antes de cada función programada.</small>
+                </div>
+              }
+            </div>
+
+          </div>
+        </div>
+
         <a routerLink="/perfil" class="user-profile-link">
           <div class="user-avatar-mini">
             {{ authService.usuario()?.nombre?.charAt(0) }}

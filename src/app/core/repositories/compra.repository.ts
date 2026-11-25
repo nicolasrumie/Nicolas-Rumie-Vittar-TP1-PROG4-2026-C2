@@ -563,6 +563,7 @@ export class CompraRepository {
     entradas: { id?: string; codigoButaca: string; precio: number }[];
     cantidadEntradas: number;
     itemsCandy?: { producto: string; cantidad: number }[];
+    usuarioId?: string | null;
   }> {
     const cod = (codigoIngresado || '').trim();
     if (!cod) {
@@ -769,6 +770,7 @@ export class CompraRepository {
         entradas: entradasLista,
         cantidadEntradas: entradasLista.length,
         itemsCandy,
+        usuarioId: compraData?.usuario_id || null,
       };
     } catch (e: any) {
       console.error('CompraRepository: Excepción buscando entradas por código:', e);

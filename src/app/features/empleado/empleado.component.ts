@@ -15,6 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { CompraRepository } from '../../core/repositories/compra.repository';
+import { NotificacionService } from '../../core/services/notificacion.service';
 import jsQR from 'jsqr';
 
 @Component({
@@ -27,6 +28,7 @@ import jsQR from 'jsqr';
 export class EmpleadoComponent implements OnDestroy {
   readonly authService = inject(AuthService);
   private readonly compraRepository = inject(CompraRepository);
+  private readonly notificacionService = inject(NotificacionService);
 
   @ViewChild('videoPlayer') videoElement?: ElementRef<HTMLVideoElement>;
   @ViewChild('scannerCanvas') canvasElement?: ElementRef<HTMLCanvasElement>;
@@ -64,6 +66,24 @@ export class EmpleadoComponent implements OnDestroy {
     try {
       const res = await this.compraRepository.buscarEntradasPorCodigo(cod);
       this.resultadoEscaneo.set(res);
+
+      // Disparador de Notificación de Ingreso a Sala (RF-12 / RNF-09)
+      if (res.valido && !res.yaEscaneado && res.usuarioId) {
+        await this.notificacionService.crearNotificacion({
+          usuarioId: res.usuarioId,
+          tipo: 'ingreso_sala',
+          titulo: '🎟️ ¡Ingreso a Sala Confirmado!',
+          mensaje: `Tu entrada para "${res.peliculaTitulo}" en ${res.salaNombre} fue validada con éxito. ¡Que disfrutes la función!`,
+          enlace: '/perfil?tab=compras',
+          datosAdicionales: {
+            compraId: res.compraId,
+            peliculaTitulo: res.peliculaTitulo,
+            salaNombre: res.salaNombre,
+            horario: res.horario,
+            codigoQr: res.codigoQr,
+          },
+        });
+      }
     } catch (e) {
       this.resultadoEscaneo.set({
         valido: false,

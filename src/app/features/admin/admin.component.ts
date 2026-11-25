@@ -20,6 +20,7 @@ import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/fu
 import { CompraRepository, MetricasGestionDto } from '../../core/repositories/compra.repository';
 import { PropuestaRepository } from '../../core/repositories/propuesta.repository';
 import { PropuestaPelicula } from '../../core/models/propuesta.model';
+import { NotificacionService } from '../../core/services/notificacion.service';
 import { FormatoProyeccion } from '../../core/models/database.types';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
@@ -56,6 +57,7 @@ export class AdminComponent implements OnInit {
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly compraRepository = inject(CompraRepository);
   private readonly propuestaRepository = inject(PropuestaRepository);
+  private readonly notificacionService = inject(NotificacionService);
 
   // Lista fuertemente tipada de formatos y géneros para el bucle del template
   readonly formatosDisponibles: FormatoProyeccion[] = ['2D', '3D', '4D', '5D'];
@@ -742,6 +744,16 @@ export class AdminComponent implements OnInit {
           'exito',
           `Propuesta "${propuesta.titulo}" aprobada. Redirigiendo a creación de película con datos precargados...`
         );
+
+        // Notificar al cliente que su propuesta fue aceptada (RF-12 / RNF-09)
+        await this.notificacionService.crearNotificacion({
+          usuarioId: propuesta.usuarioId,
+          tipo: 'recordatorio_24h',
+          titulo: `✨ ¡Tu propuesta para "${propuesta.titulo}" fue aceptada!`,
+          mensaje: `Nuestro equipo de programación aprobó tu sugerencia. Muy pronto estará disponible en la cartelera oficial.`,
+          enlace: '/cartelera',
+        });
+
         // RN-18.4: Redirige a pestaña 'peliculas' y abre modal precargando Título y Sinopsis
         this.setTab('peliculas');
         this.abrirModalPelicula(undefined, {
@@ -778,6 +790,18 @@ export class AdminComponent implements OnInit {
       const res = await this.propuestaRepository.rechazarPropuesta(prop.id, motivo);
       if (res.exito) {
         this.mostrarNotificacion('exito', `Propuesta "${prop.titulo}" rechazada.`);
+
+        // Notificar al cliente con el motivo de rechazo (RF-12 / RNF-09)
+        await this.notificacionService.crearNotificacion({
+          usuarioId: prop.usuarioId,
+          tipo: 'cancelacion_cine',
+          titulo: `Respuesta a tu propuesta: "${prop.titulo}"`,
+          mensaje: motivo
+            ? `Tu propuesta fue evaluada: "${motivo}"`
+            : `Tu propuesta fue desestimada por el momento para la temporada actual.`,
+          enlace: '/perfil?tab=propuestas',
+        });
+
         this.cerrarModalRechazo();
         await this.cargarPropuestas();
       } else {
