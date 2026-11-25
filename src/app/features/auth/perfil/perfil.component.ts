@@ -19,7 +19,9 @@ import { UsuarioRepository, HistorialPuntoItem } from '../../../core/repositorie
 import { CompraRepository, CompraUsuarioItem } from '../../../core/repositories/compra.repository';
 import { PrecioArsPipe } from '../../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../../shared/components/header/header.component';
-import { RouterModule } from '@angular/router';
+import { RouterModule, ActivatedRoute } from '@angular/router';
+import { PropuestaRepository } from '../../../core/repositories/propuesta.repository';
+import { PropuestaPelicula } from '../../../core/models/propuesta.model';
 import * as QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 
@@ -35,6 +37,8 @@ export class PerfilComponent implements OnInit {
   private readonly usuarioRepository = inject(UsuarioRepository);
   private readonly compraRepository = inject(CompraRepository);
   private readonly compraService = inject(CompraService);
+  private readonly propuestaRepository = inject(PropuestaRepository);
+  private readonly route = inject(ActivatedRoute);
 
   historialPuntos = signal<HistorialPuntoItem[]>([]);
   cargandoHistorial = signal<boolean>(false);
@@ -56,7 +60,23 @@ export class PerfilComponent implements OnInit {
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
   // Estados de "Mis Compras y Entradas Adquiridas" (con filtro y paginación progresiva de a 4)
-  pestanaPerfil = signal<'compras' | 'historial' | 'billetera'>('compras');
+  pestanaPerfil = signal<'compras' | 'historial' | 'billetera' | 'propuestas'>('compras');
+
+  // --- ESTADOS Y FORMULARIO DE PROPUESTA DE PELÍCULAS (RF-18 / RN-18) ---
+  propuestasUsuario = signal<PropuestaPelicula[]>([]);
+  cargandoPropuestas = signal<boolean>(false);
+  readonly propuestaPendiente = computed<PropuestaPelicula | null>(() => {
+    return this.propuestasUsuario().find((p) => p.estado === 'pendiente') || null;
+  });
+
+  formularioPropuesta = signal<{ titulo: string; sinopsis: string; justificacion: string }>({
+    titulo: '',
+    sinopsis: '',
+    justificacion: '',
+  });
+  enviandoPropuesta = signal<boolean>(false);
+  errorPropuesta = signal<string | null>(null);
+  exitoPropuesta = signal<string | null>(null);
 
   comprasUsuario = signal<CompraUsuarioItem[]>([]);
   filtroCompras = signal<'todas' | 'activas' | 'canceladas'>('todas');
@@ -109,6 +129,76 @@ export class PerfilComponent implements OnInit {
     this.refrescarDatosUsuario();
     this.cargarHistorial();
     this.cargarComprasUsuario();
+    this.cargarPropuestas();
+
+    this.route.queryParamMap.subscribe((params) => {
+      const tab = params.get('tab');
+      if (tab === 'propuestas') {
+        this.pestanaPerfil.set('propuestas');
+      } else if (tab === 'historial' || tab === 'billetera' || tab === 'compras') {
+        this.pestanaPerfil.set(tab);
+      }
+    });
+  }
+
+  async cargarPropuestas(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+    this.cargandoPropuestas.set(true);
+    try {
+      const lista = await this.propuestaRepository.obtenerPorUsuario(usr.id);
+      this.propuestasUsuario.set(lista);
+    } finally {
+      this.cargandoPropuestas.set(false);
+    }
+  }
+
+  async onEnviarPropuesta(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+
+    this.errorPropuesta.set(null);
+    this.exitoPropuesta.set(null);
+
+    const f = this.formularioPropuesta();
+    const titulo = f.titulo.trim();
+    const sinopsis = f.sinopsis.trim();
+    const justificacion = f.justificacion.trim();
+
+    if (titulo.length < 2 || titulo.length > 120) {
+      this.errorPropuesta.set('El título debe tener entre 2 y 120 caracteres.');
+      return;
+    }
+    if (sinopsis.length < 10 || sinopsis.length > 600) {
+      this.errorPropuesta.set('La sinopsis debe tener entre 10 y 600 caracteres.');
+      return;
+    }
+    if (justificacion.length < 10 || justificacion.length > 600) {
+      this.errorPropuesta.set('El motivo o justificación debe tener entre 10 y 600 caracteres.');
+      return;
+    }
+
+    this.enviandoPropuesta.set(true);
+    try {
+      const res = await this.propuestaRepository.crearPropuesta({
+        usuarioId: usr.id,
+        usuarioNombre: `${usr.nombre || 'Usuario'} ${usr.apellido || ''}`.trim(),
+        usuarioEmail: usr.email,
+        titulo,
+        sinopsis,
+        justificacion,
+      });
+
+      if (res.exito) {
+        this.exitoPropuesta.set(res.mensaje);
+        this.formularioPropuesta.set({ titulo: '', sinopsis: '', justificacion: '' });
+        await this.cargarPropuestas();
+      } else {
+        this.errorPropuesta.set(res.mensaje);
+      }
+    } finally {
+      this.enviandoPropuesta.set(false);
+    }
   }
 
   async refrescarDatosUsuario(): Promise<void> {

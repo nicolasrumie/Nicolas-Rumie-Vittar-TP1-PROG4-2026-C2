@@ -83,6 +83,14 @@
       >
         💳 Billetera & Ficha Médica
       </button>
+      <button 
+        type="button" 
+        class="tab-btn" 
+        [class.active]="pestanaPerfil() === 'propuestas'" 
+        (click)="pestanaPerfil.set('propuestas')"
+      >
+        💡 Proponer Película (RF-18)
+      </button>
     </div>
 
     <!-- Sección de Mis Compras y Entradas Digitales (Tickets QR) -->
@@ -421,6 +429,160 @@
         }
       </div>
     </div>
+
+    <!-- Sección de Propuestas de Películas por Clientes (RF-18 / RN-18) -->
+    <section class="propuestas-section" *ngIf="pestanaPerfil() === 'propuestas'">
+      <div class="section-title-group">
+        <div class="title-with-badge">
+          <h3>💡 Proponer una Película a Cartelera (RF-18)</h3>
+          <span class="badge-count" *ngIf="propuestasUsuario().length > 0">{{ propuestasUsuario().length }}</span>
+        </div>
+        <p>¿Hay alguna película que te encantaría ver en la pantalla de Lúmina Cine? Compartila con nuestro equipo de programación.</p>
+      </div>
+
+      <!-- Alertas de Envío -->
+      <div class="alert-banner alert-exito" *ngIf="exitoPropuesta() as exitoMsg">
+        {{ exitoMsg }}
+      </div>
+      <div class="alert-banner alert-error" *ngIf="errorPropuesta() as errorMsg">
+        {{ errorMsg }}
+      </div>
+
+      <!-- Caso RN-18.2: Propuesta Pendiente Activa -->
+      <div class="propuesta-activa-card" *ngIf="propuestaPendiente() as pend">
+        <div class="propuesta-activa-header">
+          <div class="propuesta-tag-group">
+            <span class="tag-status tag-pendiente">⏳ EN EVALUACIÓN POR EL CINE</span>
+            <span class="tag-date">Enviada el {{ pend.fechaCreacion | date:'dd/MM/yyyy HH:mm' }} hs</span>
+          </div>
+          <h4>{{ pend.titulo }}</h4>
+        </div>
+        <div class="propuesta-activa-body">
+          <div class="detail-block">
+            <strong>Sinopsis:</strong>
+            <p>{{ pend.sinopsis }}</p>
+          </div>
+          <div class="detail-block">
+            <strong>¿Por qué querés verla?:</strong>
+            <p>{{ pend.justificacion }}</p>
+          </div>
+          <div class="pending-notice">
+            <span class="notice-icon">ℹ️</span>
+            <p>
+              <strong>Regla del Programa (RN-18.2):</strong> Cada espectador puede mantener como máximo una propuesta activa en revisión a la vez. Nuestro equipo de programadores revisará tu sugerencia; una vez aprobada o resuelta, podrás enviar una nueva propuesta.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Formulario para Nueva Propuesta si NO hay pendiente -->
+      <div class="propuesta-form-card" *ngIf="!propuestaPendiente()">
+        <h4>Nueva Sugerencia de Película</h4>
+        <p class="form-subtitle">Completá la ficha técnica inicial. Si es aprobada, el administrador programará su estreno en sala.</p>
+
+        <form (ngSubmit)="onEnviarPropuesta()" class="propuesta-form">
+          <div class="form-group">
+            <label for="tituloPropuesta">
+              Título de la Película <span class="required">*</span>
+              <span class="char-count" [class.char-warn]="formularioPropuesta().titulo.length > 110">
+                ({{ formularioPropuesta().titulo.length }}/120)
+              </span>
+            </label>
+            <input
+              id="tituloPropuesta"
+              type="text"
+              name="titulo"
+              [(ngModel)]="formularioPropuesta().titulo"
+              placeholder="Ej: Interstellar, Volver al Futuro..."
+              maxlength="120"
+              required
+              class="form-control"
+            />
+            <small class="field-hint">Mínimo 2 caracteres, máximo 120 caracteres.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="sinopsisPropuesta">
+              Sinopsis o Argumento <span class="required">*</span>
+              <span class="char-count" [class.char-warn]="formularioPropuesta().sinopsis.length > 550">
+                ({{ formularioPropuesta().sinopsis.length }}/600)
+              </span>
+            </label>
+            <textarea
+              id="sinopsisPropuesta"
+              name="sinopsis"
+              [(ngModel)]="formularioPropuesta().sinopsis"
+              rows="4"
+              placeholder="Describí brevemente la trama general de la película..."
+              maxlength="600"
+              required
+              class="form-control"
+            ></textarea>
+            <small class="field-hint">Mínimo 10 caracteres, máximo 600 caracteres.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="justificacionPropuesta">
+              ¿Por qué debería proyectarse en Lúmina Cine? (Motivo / Justificación) <span class="required">*</span>
+              <span class="char-count" [class.char-warn]="formularioPropuesta().justificacion.length > 550">
+                ({{ formularioPropuesta().justificacion.length }}/600)
+              </span>
+            </label>
+            <textarea
+              id="justificacionPropuesta"
+              name="justificacion"
+              [(ngModel)]="formularioPropuesta().justificacion"
+              rows="4"
+              placeholder="Contanos por qué creés que al público le va a encantar verla en pantalla gigante..."
+              maxlength="600"
+              required
+              class="form-control"
+            ></textarea>
+            <small class="field-hint">Mínimo 10 caracteres, máximo 600 caracteres.</small>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="submit"
+              class="btn-submit-propuesta"
+              [disabled]="enviandoPropuesta() || formularioPropuesta().titulo.trim().length < 2 || formularioPropuesta().sinopsis.trim().length < 10 || formularioPropuesta().justificacion.trim().length < 10"
+            >
+              <span *ngIf="!enviandoPropuesta()">🚀 Enviar Propuesta al Cine</span>
+              <span *ngIf="enviandoPropuesta()">Enviando...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Historial de Propuestas del Usuario (Aprobadas / Rechazadas) -->
+      <div class="historial-propuestas-box" *ngIf="propuestasUsuario().length > 0">
+        <h4>📋 Historial de Sugerencias Enviadas</h4>
+        <div class="propuestas-grid">
+          <div class="propuesta-item-card" *ngFor="let item of propuestasUsuario()">
+            <div class="item-card-header">
+              <span class="item-title">{{ item.titulo }}</span>
+              <span 
+                class="badge-estado" 
+                [class.badge-aprobada]="item.estado === 'aprobada'"
+                [class.badge-rechazada]="item.estado === 'rechazada'"
+                [class.badge-pendiente]="item.estado === 'pendiente'"
+              >
+                {{ item.estado | uppercase }}
+              </span>
+            </div>
+            <p class="item-date">Enviada el {{ item.fechaCreacion | date:'dd/MM/yyyy' }}</p>
+            <p class="item-justificacion">"{{ item.justificacion }}"</p>
+            <div class="rechazo-box" *ngIf="item.estado === 'rechazada' && item.motivoRechazo">
+              <strong>Motivo de respuesta del cine:</strong>
+              <p>{{ item.motivoRechazo }}</p>
+            </div>
+            <div class="aprobada-box" *ngIf="item.estado === 'aprobada'">
+              <span>✨ ¡Propuesta aceptada! La película ingresó al proceso de programación de sala.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- Modal de Ticket Digital & Código QR Oficial (RF-06 / RN-10) -->

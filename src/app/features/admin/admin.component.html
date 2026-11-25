@@ -72,7 +72,9 @@
       }
       @if (puedeVerModulo('modulo_propuestas')) {
         <button class="tab-btn" [class.active]="tabActiva() === 'propuestas'" (click)="setTab('propuestas')">
-          💡 Propuestas Comunidad
+          💡 Propuestas Comunidad @if (conteoPropuestas().pendientes > 0) {
+            <span class="tab-badge-count">{{ conteoPropuestas().pendientes }}</span>
+          }
         </button>
       }
       @if (puedeVerModulo('modulo_roles')) {
@@ -568,6 +570,167 @@
     </div>
     }
 
+    <!-- ===================================================================== -->
+    <!-- TAB 5: BANDEJA DE PROPUESTAS DE PELÍCULAS (RF-18 / RN-18)              -->
+    <!-- ===================================================================== -->
+    @if (tabActiva() === 'propuestas') {
+    <div class="tab-content-panel">
+      
+      <!-- Sub-cabecera con estadísticas de propuestas -->
+      <div class="panel-header-actions">
+        <div class="panel-title-box">
+          <h3>💡 Bandeja de Propuestas de la Comunidad (RF-18)</h3>
+          <p>Revisá las películas sugeridas por los espectadores. Aprobá para incorporarlas al catálogo o rechazá con motivo.</p>
+        </div>
+
+        <div class="propuestas-stats-chips">
+          <button 
+            type="button" 
+            class="chip-filter" 
+            [class.active]="filtroEstadoPropuesta() === 'todas'"
+            (click)="filtroEstadoPropuesta.set('todas')"
+          >
+            Todas ({{ conteoPropuestas().todas }})
+          </button>
+          <button 
+            type="button" 
+            class="chip-filter chip-pendientes" 
+            [class.active]="filtroEstadoPropuesta() === 'pendiente'"
+            (click)="filtroEstadoPropuesta.set('pendiente')"
+          >
+            ⏳ Pendientes ({{ conteoPropuestas().pendientes }})
+          </button>
+          <button 
+            type="button" 
+            class="chip-filter chip-aprobadas" 
+            [class.active]="filtroEstadoPropuesta() === 'aprobada'"
+            (click)="filtroEstadoPropuesta.set('aprobada')"
+          >
+            ✓ Aprobadas ({{ conteoPropuestas().aprobadas }})
+          </button>
+          <button 
+            type="button" 
+            class="chip-filter chip-rechazadas" 
+            [class.active]="filtroEstadoPropuesta() === 'rechazada'"
+            (click)="filtroEstadoPropuesta.set('rechazada')"
+          >
+            ✕ Rechazadas ({{ conteoPropuestas().rechazadas }})
+          </button>
+        </div>
+      </div>
+
+      <!-- Buscador dinámico de propuestas -->
+      <div class="table-search-bar">
+        <input
+          type="text"
+          placeholder="Buscar por título, espectador, email o sinopsis..."
+          [ngModel]="busquedaPropuesta()"
+          (ngModelChange)="busquedaPropuesta.set($event)"
+          class="input-search-table"
+        />
+        <button type="button" class="btn-refresh-table" (click)="cargarPropuestas()" [disabled]="cargandoPropuestas()">
+          🔄 {{ cargandoPropuestas() ? 'Actualizando...' : 'Refrescar' }}
+        </button>
+      </div>
+
+      <!-- Listado de Propuestas -->
+      <div class="table-responsive">
+        <table class="admin-data-table">
+          <thead>
+            <tr>
+              <th>Película Sugerida</th>
+              <th>Espectador / Contacto</th>
+              <th>Sinopsis & Motivo</th>
+              <th>Fecha Envío</th>
+              <th>Estado</th>
+              <th class="text-right">Acciones (RN-18.4)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (prop of propuestasFiltradas(); track prop.id) {
+              <tr [class.row-highlight-pending]="prop.estado === 'pendiente'">
+                <td>
+                  <strong class="propuesta-titulo-text">{{ prop.titulo }}</strong>
+                </td>
+                <td>
+                  <div class="user-meta-cell">
+                    <span class="user-meta-name">👤 {{ prop.usuarioNombre }}</span>
+                    <span class="user-meta-email">{{ prop.usuarioEmail }}</span>
+                  </div>
+                </td>
+                <td class="propuesta-details-cell">
+                  <div class="detail-mini-block">
+                    <span class="mini-label">Sinopsis:</span>
+                    <p class="mini-desc">{{ prop.sinopsis }}</p>
+                  </div>
+                  <div class="detail-mini-block">
+                    <span class="mini-label">Justificación:</span>
+                    <p class="mini-desc mini-justificacion">"{{ prop.justificacion }}"</p>
+                  </div>
+                  @if (prop.estado === 'rechazada' && prop.motivoRechazo) {
+                    <div class="mini-motivo-rechazo">
+                      <strong>Motivo de rechazo:</strong> {{ prop.motivoRechazo }}
+                    </div>
+                  }
+                </td>
+                <td class="date-cell">
+                  {{ prop.fechaCreacion | date:'dd/MM/yyyy HH:mm' }}
+                </td>
+                <td>
+                  <span
+                    class="badge-estado-admin"
+                    [class.badge-pending]="prop.estado === 'pendiente'"
+                    [class.badge-approved]="prop.estado === 'aprobada'"
+                    [class.badge-rejected]="prop.estado === 'rechazada'"
+                  >
+                    @if (prop.estado === 'pendiente') { ⏳ PENDIENTE }
+                    @else if (prop.estado === 'aprobada') { ✓ APROBADA }
+                    @else { ✕ RECHAZADA }
+                  </span>
+                </td>
+                <td class="text-right actions-cell">
+                  @if (prop.estado === 'pendiente') {
+                    <div class="btn-group-actions">
+                      <button
+                        type="button"
+                        class="btn-action-aprobar"
+                        (click)="aceptarPropuesta(prop)"
+                        [disabled]="procesandoPropuesta()"
+                        title="Aprobar y abrir creación de película con datos precargados"
+                      >
+                        ✓ Aceptar y Crear
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-action-rechazar"
+                        (click)="abrirModalRechazo(prop)"
+                        [disabled]="procesandoPropuesta()"
+                        title="Rechazar propuesta con motivo opcional"
+                      >
+                        ✕ Rechazar
+                      </button>
+                    </div>
+                  } @else if (prop.estado === 'aprobada') {
+                    <span class="text-muted-action">Incorporada a Cartelera ✓</span>
+                  } @else {
+                    <span class="text-muted-action">Rechazada</span>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty-table-msg">
+                  No hay propuestas que coincidan con el filtro seleccionado.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+    }
+
   </div>
 
   <!-- ======================================================================= -->
@@ -795,6 +958,50 @@
     <div class="modal-footer">
       <button type="button" class="btn-cancel-modal" (click)="cerrarModalCandy()">Cancelar</button>
       <button type="button" class="btn-save-modal" (click)="guardarCandy()">💾 Guardar Producto</button>
+    </div>
+  </div>
+</div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL DE RECHAZO DE PROPUESTA CON MOTIVO (RN-18.4)                        -->
+<!-- ========================================================================= -->
+@if (modalRechazoPropuestaAbierto()) {
+<div class="modal-overlay" (click)="cerrarModalRechazo()">
+  <div class="modal-card modal-rechazo-propuesta" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-box">
+        <span class="modal-tag">RN-18.4 • DESESTIMAR SUGERENCIA</span>
+        <h3>Rechazar Propuesta de Película</h3>
+      </div>
+      <button class="btn-close-modal" (click)="cerrarModalRechazo()">✕</button>
+    </div>
+
+    <div class="modal-body-scroll">
+      <div class="propuesta-rechazo-summary">
+        <p>Vas a desestimar la propuesta para <strong>"{{ propuestaParaRechazar()?.titulo }}"</strong> enviada por <strong>{{ propuestaParaRechazar()?.usuarioNombre }}</strong> ({{ propuestaParaRechazar()?.usuarioEmail }}).</p>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Motivo de Rechazo (Opcional - Será visible para el usuario)</label>
+        <textarea
+          class="input-adm textarea-adm"
+          rows="3"
+          placeholder="Ej: Derechos de distribución temporalmente no disponibles para salas en el país..."
+          [ngModel]="motivoRechazoInput()"
+          (ngModelChange)="motivoRechazoInput.set($event)"
+        ></textarea>
+        <span class="desc-subtext">Este mensaje se guardará en el historial del cliente para fundamentar la decisión.</span>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalRechazo()" [disabled]="procesandoPropuesta()">
+        Cancelar
+      </button>
+      <button type="button" class="btn-danger-modal" (click)="confirmarRechazoPropuesta()" [disabled]="procesandoPropuesta()">
+        {{ procesandoPropuesta() ? 'Procesando...' : '✕ Confirmar Rechazo' }}
+      </button>
     </div>
   </div>
 </div>

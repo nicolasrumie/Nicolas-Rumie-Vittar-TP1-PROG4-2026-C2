@@ -268,4 +268,12 @@ export class CarteleraComponent implements OnInit {
     this.modalFuncionesAbierto.set(false);
     this.router.navigate(['/comprar', funcionId]);
   }
+
+  proponerPelicula(): void {
+    if (this.authService.estaAutenticado()) {
+      this.router.navigate(['/perfil'], { queryParams: { tab: 'propuestas' } });
+    } else {
+      this.router.navigate(['/login'], { queryParams: { returnUrl: '/perfil?tab=propuestas' } });
+    }
+  }
 }

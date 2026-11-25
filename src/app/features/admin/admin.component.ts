@@ -18,6 +18,8 @@ import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.
 import { CandyService, CandyItem } from '../../core/services/candy.service';
 import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/funcion.repository';
 import { CompraRepository, MetricasGestionDto } from '../../core/repositories/compra.repository';
+import { PropuestaRepository } from '../../core/repositories/propuesta.repository';
+import { PropuestaPelicula } from '../../core/models/propuesta.model';
 import { FormatoProyeccion } from '../../core/models/database.types';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
@@ -53,6 +55,7 @@ export class AdminComponent implements OnInit {
   readonly candyService = inject(CandyService);
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly compraRepository = inject(CompraRepository);
+  private readonly propuestaRepository = inject(PropuestaRepository);
 
   // Lista fuertemente tipada de formatos y géneros para el bucle del template
   readonly formatosDisponibles: FormatoProyeccion[] = ['2D', '3D', '4D', '5D'];
@@ -88,6 +91,45 @@ export class AdminComponent implements OnInit {
 
   // Notificación flotante
   notificacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+
+  // --- ESTADOS Y BANDEJA DE PROPUESTAS DE LA COMUNIDAD (RF-18 / RN-18) ---
+  propuestas = signal<PropuestaPelicula[]>([]);
+  cargandoPropuestas = signal<boolean>(false);
+  filtroEstadoPropuesta = signal<'todas' | 'pendiente' | 'aprobada' | 'rechazada'>('todas');
+  busquedaPropuesta = signal<string>('');
+  modalRechazoPropuestaAbierto = signal<boolean>(false);
+  propuestaParaRechazar = signal<PropuestaPelicula | null>(null);
+  motivoRechazoInput = signal<string>('');
+  procesandoPropuesta = signal<boolean>(false);
+
+  readonly propuestasFiltradas = computed(() => {
+    let list = this.propuestas();
+    const f = this.filtroEstadoPropuesta();
+    if (f !== 'todas') {
+      list = list.filter((p) => p.estado === f);
+    }
+    const q = this.busquedaPropuesta().toLowerCase().trim();
+    if (q) {
+      list = list.filter(
+        (p) =>
+          p.titulo.toLowerCase().includes(q) ||
+          p.usuarioNombre.toLowerCase().includes(q) ||
+          p.usuarioEmail.toLowerCase().includes(q) ||
+          p.sinopsis.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  });
+
+  readonly conteoPropuestas = computed(() => {
+    const list = this.propuestas();
+    return {
+      todas: list.length,
+      pendientes: list.filter((p) => p.estado === 'pendiente').length,
+      aprobadas: list.filter((p) => p.estado === 'aprobada').length,
+      rechazadas: list.filter((p) => p.estado === 'rechazada').length,
+    };
+  });
 
   // --- ESTADOS Y MODAL ABM PELÍCULAS ---
   modalPeliculaAbierto = signal<boolean>(false);
@@ -296,6 +338,7 @@ export class AdminComponent implements OnInit {
   ngOnInit(): void {
     this.cargarDatosProgramacion();
     this.cargarReportes();
+    this.cargarPropuestas();
   }
 
   async cargarReportes(): Promise<void> {
@@ -332,6 +375,8 @@ export class AdminComponent implements OnInit {
     this.notificacion.set(null);
     if (tab === 'reportes') {
       this.cargarReportes();
+    } else if (tab === 'propuestas') {
+      this.cargarPropuestas();
     }
   }
 
@@ -345,7 +390,7 @@ export class AdminComponent implements OnInit {
   // =========================================================================
   // 1. MÉTODOS ABM PELÍCULAS
   // =========================================================================
-  abrirModalPelicula(pelicula?: PeliculaCompleta): void {
+  abrirModalPelicula(pelicula?: PeliculaCompleta, precarga?: { titulo: string; sinopsis: string }): void {
     this.modalErrorPelicula.set(null);
     if (pelicula) {
       const gList = pelicula.generos && pelicula.generos.length > 0
@@ -370,8 +415,8 @@ export class AdminComponent implements OnInit {
     } else {
       this.editandoPeliculaId.set(null);
       this.peliculaForm.set({
-        titulo: '',
-        sinopsis: '',
+        titulo: precarga?.titulo || '',
+        sinopsis: precarga?.sinopsis || '',
         duracionMinutos: 120,
         clasificacionEtaria: 'ATP',
         posterUrl: '',
@@ -669,6 +714,77 @@ export class AdminComponent implements OnInit {
       await this.cargarDatosProgramacion();
     } else {
       this.mostrarNotificacion('error', res.mensaje || 'No se pudo eliminar la función.');
+    }
+  }
+
+  // =========================================================================
+  // 5. MÉTODOS DE BANDEJA DE PROPUESTAS DE PELÍCULAS (RF-18 / RN-18)
+  // =========================================================================
+  async cargarPropuestas(): Promise<void> {
+    this.cargandoPropuestas.set(true);
+    try {
+      const data = await this.propuestaRepository.obtenerTodas();
+      this.propuestas.set(data);
+    } catch (e) {
+      console.error('AdminComponent: Error al cargar propuestas:', e);
+    } finally {
+      this.cargandoPropuestas.set(false);
+    }
+  }
+
+  async aceptarPropuesta(propuesta: PropuestaPelicula): Promise<void> {
+    this.procesandoPropuesta.set(true);
+    try {
+      const res = await this.propuestaRepository.aprobarPropuesta(propuesta.id);
+      if (res.exito) {
+        await this.cargarPropuestas();
+        this.mostrarNotificacion(
+          'exito',
+          `Propuesta "${propuesta.titulo}" aprobada. Redirigiendo a creación de película con datos precargados...`
+        );
+        // RN-18.4: Redirige a pestaña 'peliculas' y abre modal precargando Título y Sinopsis
+        this.setTab('peliculas');
+        this.abrirModalPelicula(undefined, {
+          titulo: propuesta.titulo,
+          sinopsis: propuesta.sinopsis,
+        });
+      } else {
+        this.mostrarNotificacion('error', res.mensaje || 'Error al aprobar la propuesta.');
+      }
+    } finally {
+      this.procesandoPropuesta.set(false);
+    }
+  }
+
+  abrirModalRechazo(propuesta: PropuestaPelicula): void {
+    this.propuestaParaRechazar.set(propuesta);
+    this.motivoRechazoInput.set('');
+    this.modalRechazoPropuestaAbierto.set(true);
+  }
+
+  cerrarModalRechazo(): void {
+    this.modalRechazoPropuestaAbierto.set(false);
+    this.propuestaParaRechazar.set(null);
+    this.motivoRechazoInput.set('');
+  }
+
+  async confirmarRechazoPropuesta(): Promise<void> {
+    const prop = this.propuestaParaRechazar();
+    if (!prop) return;
+
+    this.procesandoPropuesta.set(true);
+    try {
+      const motivo = this.motivoRechazoInput().trim();
+      const res = await this.propuestaRepository.rechazarPropuesta(prop.id, motivo);
+      if (res.exito) {
+        this.mostrarNotificacion('exito', `Propuesta "${prop.titulo}" rechazada.`);
+        this.cerrarModalRechazo();
+        await this.cargarPropuestas();
+      } else {
+        this.mostrarNotificacion('error', res.mensaje || 'Error al rechazar la propuesta.');
+      }
+    } finally {
+      this.procesandoPropuesta.set(false);
     }
   }
 }

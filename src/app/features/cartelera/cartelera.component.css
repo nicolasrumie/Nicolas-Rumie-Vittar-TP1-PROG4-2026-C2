@@ -1632,3 +1632,165 @@
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   BANNER DE PROPUESTAS DE PELÍCULAS POR LA COMUNIDAD (RF-18 / RN-18)
+   ========================================================================== */
+
+.community-proposal-banner {
+  margin: 3.5rem 0 1.5rem 0;
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+  border: 1px solid rgba(245, 197, 24, 0.35);
+  border-radius: var(--radius-md, 12px);
+  padding: 1.8rem 2.2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+.community-proposal-content {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.community-proposal-icon {
+  font-size: 2.4rem;
+  background: rgba(245, 197, 24, 0.15);
+  padding: 0.6rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.community-proposal-text h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 0.3rem 0;
+}
+
+.community-proposal-text p {
+  font-size: 0.9rem;
+  color: var(--text-secondary, #94a3b8);
+  margin: 0;
+  max-width: 650px;
+  line-height: 1.4;
+}
+
+.btn-proponer-pelicula {
+  background: linear-gradient(135deg, var(--color-gold, #f5c518), #e6b800);
+  color: #0b0f17;
+  font-weight: 800;
+  font-size: 0.95rem;
+  padding: 0.85rem 1.8rem;
+  border-radius: var(--radius-full, 9999px);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 15px rgba(245, 197, 24, 0.25);
+}
+
+.btn-proponer-pelicula:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(245, 197, 24, 0.4);
+}
+
+@media (max-width: 768px) {
+  .community-proposal-banner {
+    flex-direction: column;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .community-proposal-content {
+    flex-direction: column;
+  }
+
+  .btn-proponer-pelicula {
+    width: 100%;
+  }
+}
+
+
+/* ==========================================================================
+   BANNER DE PROPUESTA DE PELÍCULAS POR LA COMUNIDAD (RF-18 / RN-18)
+   ========================================================================== */
+
+.community-proposal-banner {
+  background: linear-gradient(135deg, rgba(20, 27, 38, 0.95), rgba(30, 41, 59, 0.9));
+  border: 1px solid rgba(245, 197, 24, 0.35);
+  border-radius: var(--radius-md, 12px);
+  padding: 1.8rem 2.2rem;
+  margin-top: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.community-proposal-content {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.community-proposal-icon {
+  font-size: 2.5rem;
+  background: rgba(245, 197, 24, 0.1);
+  padding: 0.8rem;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 197, 24, 0.25);
+  line-height: 1;
+}
+
+.community-proposal-text h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 0.3rem 0;
+}
+
+.community-proposal-text p {
+  font-size: 0.9rem;
+  color: var(--text-secondary, #94a3b8);
+  margin: 0;
+}
+
+.btn-proponer-pelicula {
+  background: linear-gradient(135deg, var(--color-gold, #f5c518), #eab308);
+  color: #0b0f17;
+  font-size: 0.95rem;
+  font-weight: 800;
+  padding: 0.85rem 1.8rem;
+  border-radius: var(--radius-full, 9999px);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.25s ease;
+  box-shadow: 0 4px 15px rgba(245, 197, 24, 0.25);
+}
+
+.btn-proponer-pelicula:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(245, 197, 24, 0.45);
+  color: #000000;
+}
+
+@media (max-width: 768px) {
+  .community-proposal-banner {
+    flex-direction: column;
+    text-align: center;
+    padding: 1.5rem;
+  }
+
+  .community-proposal-content {
+    flex-direction: column;
+  }
+}
+
