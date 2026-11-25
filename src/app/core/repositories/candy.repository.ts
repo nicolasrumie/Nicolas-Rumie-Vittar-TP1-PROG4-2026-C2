@@ -5,7 +5,7 @@
  *
  * Propósito:
  * Encapsular el acceso a la tabla 'productos_candy' en Supabase PostgreSQL según el
- * esquema del diagrama ER, sin arreglos hardcodeados ni datos de respaldo locales.
+ * esquema del diagrama ER y soportando el catálogo de canje de puntos (RN-08 Corregido).
  */
 
 import { Injectable } from '@angular/core';
@@ -44,16 +44,24 @@ export class CandyRepository {
         return [];
       }
 
-      return response.data.map((item: any) => ({
-        id: item.id,
-        nombre: item.nombre || 'Sin nombre',
-        descripcion: item.descripcion || '',
-        precioArs: Number(item.precio ?? item.precio_ars ?? item.precioArs ?? 0),
-        imagenUrl: item.url_imagen || item.imagen_url || item.imagenUrl || '',
-        categoria: (item.categoria ? String(item.categoria).toLowerCase() : 'combos') as any,
-        puntosOtorgados: Number(item.precio ?? item.puntos_otorgados ?? item.precio_ars ?? 0),
-        disponible: item.disponible ?? true,
-      }));
+      return response.data.map((item: any) => {
+        const precio = Number(item.precio ?? item.precio_ars ?? item.precioArs ?? 0);
+        const puntosCanje = Number(
+          item.puntos_canje ?? item.puntosCanje ?? Math.round(precio > 0 ? precio * 0.8 : 2000)
+        );
+
+        return {
+          id: item.id,
+          nombre: item.nombre || 'Sin nombre',
+          descripcion: item.descripcion || '',
+          precioArs: precio,
+          imagenUrl: item.url_imagen || item.imagen_url || item.imagenUrl || '',
+          categoria: (item.categoria ? String(item.categoria).toLowerCase() : 'combos') as any,
+          puntosOtorgados: Number(item.puntos_otorgados ?? precio),
+          puntosCanje: Math.max(100, puntosCanje),
+          disponible: item.disponible ?? true,
+        };
+      });
     } catch (err) {
       console.error('CandyRepository: Excepción en acceso a base de datos:', err);
       return [];
@@ -66,11 +74,13 @@ export class CandyRepository {
   async crear(item: Partial<CandyItem>): Promise<{ exito: boolean; producto?: CandyItem; mensaje?: string }> {
     try {
       const precio = Number(item.precioArs || 0);
+      const puntosCanje = Number(item.puntosCanje || Math.round(precio * 0.8));
       const payload: any = {
         nombre: item.nombre || 'Nuevo Producto',
         descripcion: item.descripcion || '',
         precio: precio,
         puntos_otorgados: precio,
+        puntos_canje: puntosCanje,
         categoria: item.categoria || 'combos',
         url_imagen: item.imagenUrl || '',
         disponible: item.disponible ?? true,
@@ -97,6 +107,7 @@ export class CandyRepository {
         imagenUrl: data.url_imagen || '',
         categoria: data.categoria || 'combos',
         puntosOtorgados: Number(data.puntos_otorgados ?? data.precio ?? 0),
+        puntosCanje: Number(data.puntos_canje ?? puntosCanje),
         disponible: data.disponible ?? true,
       };
 
@@ -121,6 +132,7 @@ export class CandyRepository {
         payload.puntos_otorgados = p;
       }
       if (item.puntosOtorgados !== undefined) payload.puntos_otorgados = Number(item.puntosOtorgados);
+      if (item.puntosCanje !== undefined) payload.puntos_canje = Number(item.puntosCanje);
       if (item.categoria !== undefined) payload.categoria = item.categoria;
       if (item.imagenUrl !== undefined) payload.url_imagen = item.imagenUrl;
       if (item.disponible !== undefined) payload.disponible = item.disponible;
@@ -139,7 +151,6 @@ export class CandyRepository {
       }
 
       if (!data || data.length === 0) {
-        console.warn(`CandyRepository: No se afectó ninguna fila al actualizar ${id} en productos_candy.`);
         // Probar en tabla alternativa candy_bar
         const altRes = await this.supabaseService.clientInstance
           .from('candy_bar')

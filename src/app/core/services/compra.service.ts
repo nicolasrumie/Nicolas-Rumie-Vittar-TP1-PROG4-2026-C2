@@ -155,20 +155,27 @@ export class CompraService {
 
   readonly maxPuntosCanjeables = computed(() => {
     const usr = this.authService.usuario();
-    const maxPuntosUsuario = usr?.puntosFidelidad || 0;
-    const montoPendiente = Math.max(0, this.subtotalSinDescuentoArs() - this.montoDescuentoCupon());
-    return Math.min(maxPuntosUsuario, montoPendiente);
+    return usr?.puntosFidelidad || 0;
   });
 
+  /**
+   * Puntos totales requeridos por los ítems del Candy Bar canjeados por catálogo (RN-08 Corregido).
+   */
+  readonly totalPuntosCanjeados = computed(() => {
+    return this.candyService.totalPuntosCanjeRequeridos();
+  });
+
+  /**
+   * Valor monetario bonificado por los ítems canjeados mediante puntos del catálogo.
+   */
   readonly montoDescuentoPuntos = computed(() => {
-    const pts = this.puntosUsados();
-    if (pts <= 0) return 0;
-    const maxCanjeable = this.maxPuntosCanjeables();
-    return Math.min(pts, maxCanjeable);
+    return this.candyService.carrito()
+      .filter((i) => i.esCanjePuntos)
+      .reduce((sum, i) => sum + i.producto.precioArs * i.cantidad, 0);
   });
 
   readonly totalDescuentoArs = computed(() => {
-    return this.montoDescuentoCupon() + this.montoDescuentoPuntos();
+    return this.montoDescuentoCupon();
   });
 
   readonly totalCompraArs = computed(() => {
@@ -443,7 +450,7 @@ export class CompraService {
       const itemsCandy = this.candyService.carrito().map((c) => ({
         productoId: c.producto.id,
         cantidad: c.cantidad,
-        precioUnitario: c.producto.precioArs,
+        precioUnitario: c.esCanjePuntos ? 0 : c.producto.precioArs,
       }));
 
       const usuario = this.authService.usuario();
@@ -451,9 +458,18 @@ export class CompraService {
       const esInvitado = !this.authService.estaAutenticado();
 
       const totalArs = this.totalCompraArs();
-      const ptsUsados = this.puntosUsados();
+      const ptsUsados = this.totalPuntosCanjeados();
       const puntosOtorgados = esInvitado ? 0 : this.totalPuntosFidelidad();
       const esBilletera = this.medioPagoSeleccionado() === 'billetera';
+
+      // Validación estricta de puntos para canje por catálogo (RN-08)
+      if (ptsUsados > 0 && usuario) {
+        const saldoPuntos = usuario.puntosFidelidad ?? 0;
+        if (saldoPuntos < ptsUsados) {
+          console.warn('Puntos insuficientes para completar los canjes del catálogo');
+          return false;
+        }
+      }
 
       // Si se selecciona pago con Billetera Virtual (saldo_credito), verificar saldo
       const saldoDisponible = usuario?.saldoCredito ?? usuario?.saldoBilletera ?? 0;
@@ -465,7 +481,7 @@ export class CompraService {
       }
 
       const nombreMedioPago = ptsUsados > 0 && totalArs === 0
-        ? 'Puntos de Fidelidad'
+        ? 'Puntos de Fidelidad (Canje Catálogo)'
         : esBilletera
         ? 'Billetera Virtual Lumina'
         : 'MercadoPago / Tarjeta';

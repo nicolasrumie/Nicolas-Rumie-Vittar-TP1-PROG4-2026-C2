@@ -181,6 +181,33 @@ export class AuthService {
   }
 
   /**
+   * Inicia sesión federada con GitHub OAuth mediante Supabase Auth (RF-01 Corregido).
+   */
+  async loginConGitHub(): Promise<{ exito: boolean; mensaje?: string }> {
+    this.cargando.set(true);
+    try {
+      const { data, error } = await this.supabaseService.clientInstance.auth.signInWithOAuth({
+        provider: 'github',
+        options: {
+          redirectTo: `${window.location.origin}/cartelera`,
+        },
+      });
+
+      if (error) {
+        this.cargando.set(false);
+        console.error('AuthService: Error en signInWithOAuth GitHub:', error.message);
+        return { exito: false, mensaje: error.message };
+      }
+
+      return { exito: true };
+    } catch (err: any) {
+      this.cargando.set(false);
+      console.error('AuthService: Excepción durante OAuth con GitHub:', err);
+      return { exito: false, mensaje: err.message || 'Error al iniciar sesión con GitHub.' };
+    }
+  }
+
+  /**
    * Registra un nuevo cliente e inserta su perfil en la tabla 'perfiles' de Supabase PostgreSQL.
    */
   async registro(dto: ClientRegistrationDto): Promise<{ exito: boolean; mensaje?: string }> {
@@ -319,6 +346,17 @@ export class AuthService {
         puntosFidelidad: nuevosPuntos,
       });
     }
+  }
+
+  /**
+   * Evalúa si el usuario activo tiene permiso para acceder a un módulo administrativo (RF-19 / RN-19).
+   * Si no posee rol sectorial acotado, actúa como Superadmin con acceso irrestricto.
+   */
+  tienePermisoAdmin(modulo: string): boolean {
+    const usr = this.usuario();
+    if (!usr || usr.rol !== 'admin') return false;
+    if (!usr.rolAdminId || !usr.permisosAdmin || usr.permisosAdmin.length === 0) return true;
+    return usr.permisosAdmin.includes(modulo);
   }
 
   /**

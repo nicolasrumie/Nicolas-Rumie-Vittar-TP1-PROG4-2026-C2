@@ -107,22 +107,46 @@
                 <h3 class="candy-title">{{ item.nombre }}</h3>
                 <p class="candy-desc">{{ item.descripcion }}</p>
 
-                <!-- Precio y Selector de Cantidad -->
+                <!-- Precio y Selector de Cantidad / Canje por Catálogo (RN-08) -->
                 <div class="candy-card-footer">
-                  <span class="candy-precio">{{ item.precioArs | precioArs }}</span>
+                  <div class="candy-price-block">
+                    <span class="candy-precio">{{ item.precioArs | precioArs }}</span>
+                    <span class="candy-puntos-canje">✨ Canje: <strong>{{ item.puntosCanje | number }} pts</strong></span>
+                  </div>
 
                   <div class="cart-controls">
-                    @if (obtenerCantidadEnCarrito(item.id) > 0) {
-                      <button class="btn-qty" (click)="onDecrementar(item.id)">-</button>
-                      <span class="qty-count">{{ obtenerCantidadEnCarrito(item.id) }}</span>
-                      <button class="btn-qty" (click)="onAgregar(item)">+</button>
+                    @if (obtenerCantidadEnCarrito(item.id, false) > 0) {
+                      <button class="btn-qty" (click)="onDecrementar(item.id, false)">-</button>
+                      <span class="qty-count">{{ obtenerCantidadEnCarrito(item.id, false) }}</span>
+                      <button class="btn-qty" (click)="onAgregar(item, false)">+</button>
                     } @else {
-                      <button class="btn-add-cart" (click)="onAgregar(item)">
-                        + Agregar
+                      <button class="btn-add-cart" (click)="onAgregar(item, false)">
+                        + Comprar
                       </button>
                     }
                   </div>
                 </div>
+
+                <!-- Botón de Canje Exclusivo por Puntos de Catálogo (RN-08) -->
+                @if (authService.estaAutenticado()) {
+                  <div class="canje-action-row">
+                    @if (obtenerCantidadEnCarrito(item.id, true) > 0) {
+                      <div class="canje-active-badge">
+                        <span>✨ Canjeado (x{{ obtenerCantidadEnCarrito(item.id, true) }})</span>
+                        <button class="btn-qty-mini" (click)="onDecrementar(item.id, true)" title="Reducir canje">-</button>
+                        <button class="btn-qty-mini" [disabled]="!puedeCanjear(item)" (click)="onCanjear(item)" title="Sumar otro canje">+</button>
+                      </div>
+                    } @else {
+                      <button 
+                        class="btn-canjear-puntos" 
+                        [disabled]="!puedeCanjear(item)" 
+                        (click)="onCanjear(item)"
+                        [title]="puedeCanjear(item) ? 'Canjear este producto por puntos' : 'Puntos insuficientes'">
+                        ✨ Canjear por {{ item.puntosCanje | number }} pts
+                      </button>
+                    }
+                  </div>
+                }
 
               </div>
 
@@ -149,19 +173,33 @@
 
         @if (candyService.carrito().length > 0) {
           <div class="cart-items-list">
-            @for (cartItem of candyService.carrito(); track cartItem.producto.id) {
-              <div class="cart-item-row">
+            @for (cartItem of candyService.carrito(); track cartItem.producto.id + (cartItem.esCanjePuntos ? '-canje' : '')) {
+              <div class="cart-item-row" [class.item-canje]="cartItem.esCanjePuntos">
                 <div class="cart-item-info">
-                  <span class="cart-item-title">{{ cartItem.producto.nombre }}</span>
+                  <span class="cart-item-title">
+                    @if (cartItem.esCanjePuntos) {
+                      ✨ [Canje Puntos] {{ cartItem.producto.nombre }}
+                    } @else {
+                      {{ cartItem.producto.nombre }}
+                    }
+                  </span>
                   <span class="cart-item-sub">
-                    {{ cartItem.cantidad }} x {{ cartItem.producto.precioArs | precioArs }}
+                    @if (cartItem.esCanjePuntos) {
+                      {{ cartItem.cantidad }} x {{ cartItem.producto.puntosCanje | number }} pts (Bonificado $0 ARS)
+                    } @else {
+                      {{ cartItem.cantidad }} x {{ cartItem.producto.precioArs | precioArs }}
+                    }
                   </span>
                 </div>
                 <div class="cart-item-actions">
                   <span class="cart-item-total">
-                    {{ (cartItem.producto.precioArs * cartItem.cantidad) | precioArs }}
+                    @if (cartItem.esCanjePuntos) {
+                      <strong class="text-gold">{{ (cartItem.producto.puntosCanje * cartItem.cantidad) | number }} pts</strong>
+                    } @else {
+                      {{ (cartItem.producto.precioArs * cartItem.cantidad) | precioArs }}
+                    }
                   </span>
-                  <button class="btn-remove-item" (click)="onEliminar(cartItem.producto.id)" title="Eliminar">✕</button>
+                  <button class="btn-remove-item" (click)="onEliminar(cartItem.producto.id, cartItem.esCanjePuntos)" title="Eliminar">✕</button>
                 </div>
               </div>
             }
@@ -178,8 +216,15 @@
 
             @if (candyService.totalCarritoArs() > 0) {
               <div class="total-row">
-                <span>🍿 Candy Bar:</span>
+                <span>🍿 Candy Bar (Compras en dinero):</span>
                 <strong>{{ candyService.totalCarritoArs() | precioArs }}</strong>
+              </div>
+            }
+
+            @if (candyService.totalPuntosCanjeRequeridos() > 0) {
+              <div class="total-row total-row-gold">
+                <span>✨ Ítems Canjeados con Puntos:</span>
+                <strong class="text-gold">-{{ candyService.totalPuntosCanjeRequeridos() | number }} pts ($0 ARS)</strong>
               </div>
             }
 
@@ -218,43 +263,29 @@
               }
             </div>
 
-            <!-- SECCIÓN CANJE DE PUNTOS DE FIDELIDAD -->
-            @if (authService.estaAutenticado() && authService.usuario()?.puntosFidelidad! > 0) {
+            <!-- SECCIÓN PROGRAMA DE FIDELIZACIÓN (RN-08 Corregido: Canje por Catálogo) -->
+            @if (authService.estaAutenticado()) {
               <div class="points-canje-box">
                 <div class="points-canje-top">
                   <span class="points-canje-title">
-                    ✨ Canjear Puntos acumulados
+                    ✨ Programa de Fidelización (RN-08)
                   </span>
                   <small class="points-canje-disp">
-                    Máx pedido: {{ compraService.maxPuntosCanjeables() | number }} pts
+                    Balance: <strong>{{ authService.usuario()?.puntosFidelidad | number }} pts</strong>
                   </small>
                 </div>
 
-                <div class="points-range-row">
-                  <input 
-                    type="range" 
-                    min="0" 
-                    [max]="compraService.maxPuntosCanjeables()" 
-                    [value]="compraService.puntosUsados()" 
-                    (input)="onPuntosUsadosChange($event)"
-                    class="points-range-input" 
-                  />
-                  <span class="points-range-val">
-                    {{ compraService.puntosUsados() | number }} pts
-                  </span>
+                <div class="points-canje-info-text">
+                  <span>Puntos disponibles para canjear en este pedido:</span>
+                  <strong class="text-gold">{{ puntosDisponiblesRestantes() | number }} pts</strong>
                 </div>
 
-                <div class="points-canje-bottom">
-                  <small class="points-discount-info">
-                    Descuento: <strong class="text-gold">-{{ compraService.montoDescuentoPuntos() | precioArs }}</strong>
-                  </small>
-                  <button 
-                    type="button" 
-                    (click)="compraService.setPuntosUsados(compraService.maxPuntosCanjeables())" 
-                    class="btn-cubrir-100">
-                    Cubrir 100%
-                  </button>
-                </div>
+                @if (candyService.totalPuntosCanjeRequeridos() > 0) {
+                  <div class="canje-active-summary">
+                    <span>✨ Puntos debitados en este pedido:</span>
+                    <strong class="text-gold">-{{ candyService.totalPuntosCanjeRequeridos() | number }} pts</strong>
+                  </div>
+                }
               </div>
             }
 
@@ -410,14 +441,26 @@
         <h4 class="modal-section-h4">
           ARTÍCULOS DE CONFITERÍA CANDY BAR
         </h4>
-        @for (item of candyService.carrito(); track item.producto.id) {
+        @for (item of candyService.carrito(); track item.producto.id + (item.esCanjePuntos ? '-canje' : '')) {
           <div class="modal-candy-item-row">
-            <span>{{ item.cantidad }}x {{ item.producto.nombre }}</span>
-            <span>{{ (item.producto.precioArs * item.cantidad) | precioArs }}</span>
+            <span>
+              @if (item.esCanjePuntos) {
+                ✨ [Canje Puntos] {{ item.cantidad }}x {{ item.producto.nombre }}
+              } @else {
+                {{ item.cantidad }}x {{ item.producto.nombre }}
+              }
+            </span>
+            <span>
+              @if (item.esCanjePuntos) {
+                <strong class="text-gold">{{ (item.producto.puntosCanje * item.cantidad) | number }} pts ($0 ARS)</strong>
+              } @else {
+                {{ (item.producto.precioArs * item.cantidad) | precioArs }}
+              }
+            </span>
           </div>
         }
         <div class="modal-candy-subtotal-row">
-          <span>Subtotal Candy Bar:</span>
+          <span>Subtotal Candy Bar (en dinero):</span>
           <strong>{{ candyService.totalCarritoArs() | precioArs }}</strong>
         </div>
       </div>
@@ -439,10 +482,10 @@
         </div>
       }
 
-      @if (compraService.puntosUsados() > 0) {
+      @if (compraService.totalPuntosCanjeados() > 0) {
         <div class="discount-line-puntos">
-          <span>Descuento por Canje de Puntos ({{ compraService.puntosUsados() | number }} pts):</span>
-          <strong>-{{ compraService.montoDescuentoPuntos() | precioArs }}</strong>
+          <span>Canje de Productos por Catálogo (RN-08):</span>
+          <strong class="text-gold">-{{ compraService.totalPuntosCanjeados() | number }} pts (Bonificado $0 ARS)</strong>
         </div>
       }
 
@@ -578,8 +621,8 @@
 
       @if (compraService.resumenCompraExitosa()?.puntosUsados! > 0) {
         <div class="receipt-detail-item total-row-gold">
-          <span>Canje Puntos Fidelidad ({{ compraService.resumenCompraExitosa()?.puntosUsados }} pts):</span>
-          <strong>-{{ compraService.resumenCompraExitosa()?.montoDescuentoPuntos | precioArs }}</strong>
+          <span>Canje Catálogo Puntos (RN-08):</span>
+          <strong class="text-gold">-{{ compraService.resumenCompraExitosa()?.puntosUsados | number }} pts (Bonificado)</strong>
         </div>
       }
 

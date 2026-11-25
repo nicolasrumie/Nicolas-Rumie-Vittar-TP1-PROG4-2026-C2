@@ -23,7 +23,7 @@ import { HeaderComponent } from '../../shared/components/header/header.component
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
 
-type TabAdmin = 'peliculas' | 'candy' | 'funciones' | 'reportes';
+export type TabAdmin = 'peliculas' | 'candy' | 'funciones' | 'reportes' | 'propuestas' | 'roles';
 
 function obtenerFechaHoraLocal(date: Date = new Date()): string {
   const anio = date.getFullYear();
@@ -71,6 +71,13 @@ export class AdminComponent implements OnInit {
   // Tab Activo
   tabActiva = signal<TabAdmin>('peliculas');
 
+  /**
+   * Valida si el usuario administrativo activo tiene permiso para ver el módulo (RF-19).
+   */
+  puedeVerModulo(modulo: string): boolean {
+    return this.authService.tienePermisoAdmin(modulo);
+  }
+
   // Métricas y Reportes de Gestión (Observación 17)
   metricas = signal<MetricasGestionDto | null>(null);
   cargandoReportes = signal<boolean>(false);
@@ -110,6 +117,7 @@ export class AdminComponent implements OnInit {
     descripcion: '',
     precioArs: 1500,
     puntosOtorgados: 1500,
+    puntosCanje: 2000,
     categoria: 'combos',
     imagenUrl: '',
     disponible: true,
@@ -476,6 +484,7 @@ export class AdminComponent implements OnInit {
         descripcion: item.descripcion,
         precioArs: item.precioArs,
         puntosOtorgados: item.precioArs, // 1 ARS = 1 Punto (RN-08)
+        puntosCanje: item.puntosCanje || Math.round(item.precioArs * 0.8),
         categoria: item.categoria,
         imagenUrl: item.imagenUrl,
         disponible: item.disponible,
@@ -487,6 +496,7 @@ export class AdminComponent implements OnInit {
         descripcion: '',
         precioArs: 1500,
         puntosOtorgados: 1500, // 1 ARS = 1 Punto (RN-08)
+        puntosCanje: 2000,
         categoria: 'combos',
         imagenUrl: '',
         disponible: true,
@@ -501,6 +511,7 @@ export class AdminComponent implements OnInit {
       ...f,
       precioArs: p,
       puntosOtorgados: p, // RN-08: 1 ARS = 1 punto
+      puntosCanje: f.puntosCanje || Math.round(p * 0.8),
     }));
   }
 
@@ -521,6 +532,7 @@ export class AdminComponent implements OnInit {
       ...f,
       precioArs: Number(f.precioArs),
       puntosOtorgados: Number(f.precioArs), // Garantiza 1 ARS = 1 punto al guardar
+      puntosCanje: Number(f.puntosCanje || Math.round(Number(f.precioArs) * 0.8)),
     };
 
     const editId = this.editandoCandyId();

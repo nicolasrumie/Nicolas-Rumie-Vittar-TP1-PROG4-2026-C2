@@ -79,13 +79,6 @@ export class CompraRepository {
   }
 
   private _cargarCancelacionesPersistidas(): void {
-    // Inicializar con compras canceladas previamente para garantizar coherencia
-    this._comprasCanceladasLocal.add('d1afbc42-b828-41cc-8b69-c3d01db98fa7');
-    this._registrarButacaCanceladaLocal('1581e476-cde7-4d2c-9144-67e4307e9df2', 'H13');
-    this._registrarButacaCanceladaLocal('1581e476-cde7-4d2c-9144-67e4307e9df2', 'I13');
-    this._registrarButacaCanceladaLocal('1581e476-cde7-4d2c-9144-67e4307e9df2', 'J6');
-    this._registrarButacaCanceladaLocal('1581e476-cde7-4d2c-9144-67e4307e9df2', 'K6');
-
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const storedCompras = window.localStorage.getItem('lumina_compras_canceladas');

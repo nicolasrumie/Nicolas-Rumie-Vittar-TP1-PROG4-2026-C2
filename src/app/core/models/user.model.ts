@@ -36,6 +36,8 @@ export interface UserProfile {
   saldoCredito: number; // Saldo en ARS en public.perfiles.saldo_credito (RN-09)
   saldoBilletera: number; // Alias para compatibilidad
   puntosFidelidad: number; // Puntos acumulados intransferibles (RN-08)
+  rolAdminId?: string | null; // RF-19: Rol administrativo sectorial configurable
+  permisosAdmin?: string[]; // RF-19: Lista de módulos habilitados ('modulo_peliculas', etc.)
   avatarUrl?: string; // Almacenado en Supabase Storage (RNF-04)
   createdAt: string;
   updatedAt: string;

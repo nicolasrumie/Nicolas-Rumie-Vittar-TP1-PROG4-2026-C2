@@ -86,10 +86,55 @@ export class CandyBarComponent implements OnInit, OnDestroy {
     this.compraService.removerCupon();
   }
 
-  onPuntosUsadosChange(event: Event): void {
-    const target = event.target as HTMLInputElement;
-    const val = Number(target.value || 0);
-    this.compraService.setPuntosUsados(val);
+  /**
+   * Canjea un producto del catálogo por puntos de fidelidad (RN-08 Corregido).
+   */
+  onCanjear(item: CandyItem): void {
+    if (!this.authService.estaAutenticado()) {
+      this.notificacionPago.set({
+        tipo: 'info',
+        texto: 'Iniciá sesión para canjear productos con tus puntos de fidelidad.',
+      });
+      return;
+    }
+
+    const usuario = this.authService.usuario();
+    const puntosDisponibles = (usuario?.puntosFidelidad || 0) - this.candyService.totalPuntosCanjeRequeridos();
+    const costo = item.puntosCanje || Math.round(item.precioArs * 0.8);
+
+    if (puntosDisponibles < costo) {
+      this.notificacionPago.set({
+        tipo: 'info',
+        texto: `Puntos insuficientes. Necesitás ${costo} pts y tenés ${Math.max(0, puntosDisponibles)} pts disponibles.`,
+      });
+      return;
+    }
+
+    this.candyService.agregarAlCarrito(item, 1, true);
+    this.notificacionPago.set({
+      tipo: 'exito',
+      texto: `¡"${item.nombre}" agregado por canje de ${costo} puntos ($0 ARS)!`,
+    });
+  }
+
+  /**
+   * Evalúa si el usuario autenticado cuenta con puntos suficientes para canjear el ítem.
+   */
+  puedeCanjear(item: CandyItem): boolean {
+    if (!this.authService.estaAutenticado()) return false;
+    const usuario = this.authService.usuario();
+    const puntosDisponibles = (usuario?.puntosFidelidad || 0) - this.candyService.totalPuntosCanjeRequeridos();
+    const costo = item.puntosCanje || Math.round(item.precioArs * 0.8);
+    return puntosDisponibles >= costo;
+  }
+
+  /**
+   * Puntos disponibles restantes luego de los canjes activos en el carrito.
+   */
+  puntosDisponiblesRestantes(): number {
+    const usuario = this.authService.usuario();
+    const balance = usuario?.puntosFidelidad || 0;
+    return Math.max(0, balance - this.candyService.totalPuntosCanjeRequeridos());
   }
 
   /**
@@ -141,31 +186,31 @@ export class CandyBarComponent implements OnInit, OnDestroy {
   /**
    * Agrega una unidad de un producto al carrito de confitería.
    */
-  onAgregar(item: CandyItem): void {
-    this.candyService.agregarAlCarrito(item, 1);
+  onAgregar(item: CandyItem, esCanjePuntos: boolean = false): void {
+    this.candyService.agregarAlCarrito(item, 1, esCanjePuntos);
   }
 
   /**
    * Decrementa una unidad de un producto en el carrito.
    */
-  onDecrementar(productoId: string): void {
-    this.candyService.decrementarDelCarrito(productoId);
+  onDecrementar(productoId: string, esCanjePuntos: boolean = false): void {
+    this.candyService.decrementarDelCarrito(productoId, esCanjePuntos);
   }
 
   /**
    * Elimina un producto por completo del carrito.
    */
-  onEliminar(productoId: string): void {
-    this.candyService.eliminarDelCarrito(productoId);
+  onEliminar(productoId: string, esCanjePuntos: boolean = false): void {
+    this.candyService.eliminarDelCarrito(productoId, esCanjePuntos);
   }
 
   /**
    * Obtiene la cantidad de un determinado producto añadida en el carrito.
    */
-  obtenerCantidadEnCarrito(productoId: string): number {
+  obtenerCantidadEnCarrito(productoId: string, esCanjePuntos: boolean = false): number {
     const item = this.candyService
       .carrito()
-      .find((i) => i.producto.id === productoId);
+      .find((i) => i.producto.id === productoId && Boolean(i.esCanjePuntos) === Boolean(esCanjePuntos));
     return item ? item.cantidad : 0;
   }
 

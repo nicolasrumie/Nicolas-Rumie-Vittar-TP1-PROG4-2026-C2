@@ -48,20 +48,38 @@
       </div>
     </div>
 
-    <!-- PESTAÑAS DE NAVEGACIÓN Y SELECCIÓN DE SECCIÓN -->
+    <!-- PESTAÑAS DE NAVEGACIÓN Y SELECCIÓN DE SECCIÓN (RN-19 RBAC) -->
     <div class="admin-tabs-nav">
-      <button class="tab-btn" [class.active]="tabActiva() === 'peliculas'" (click)="setTab('peliculas')">
-        🎬 ABM Películas ({{ peliculaService.peliculas().length }})
-      </button>
-      <button class="tab-btn" [class.active]="tabActiva() === 'candy'" (click)="setTab('candy')">
-        🍿 ABM Candy Bar ({{ candyService.productosFiltrados().length }})
-      </button>
-      <button class="tab-btn" [class.active]="tabActiva() === 'funciones'" (click)="setTab('funciones')">
-        🏛️ Programación de Funciones & Salas ({{ funciones().length }})
-      </button>
-      <button class="tab-btn tab-btn-reportes" [class.active]="tabActiva() === 'reportes'" (click)="setTab('reportes')">
-        📊 Reportes & Estadísticas
-      </button>
+      @if (puedeVerModulo('modulo_peliculas')) {
+        <button class="tab-btn" [class.active]="tabActiva() === 'peliculas'" (click)="setTab('peliculas')">
+          🎬 ABM Películas ({{ peliculaService.peliculas().length }})
+        </button>
+      }
+      @if (puedeVerModulo('modulo_candy')) {
+        <button class="tab-btn" [class.active]="tabActiva() === 'candy'" (click)="setTab('candy')">
+          🍿 ABM Candy Bar ({{ candyService.productosFiltrados().length }})
+        </button>
+      }
+      @if (puedeVerModulo('modulo_funciones')) {
+        <button class="tab-btn" [class.active]="tabActiva() === 'funciones'" (click)="setTab('funciones')">
+          🏛️ Programación de Funciones & Salas ({{ funciones().length }})
+        </button>
+      }
+      @if (puedeVerModulo('modulo_reportes')) {
+        <button class="tab-btn tab-btn-reportes" [class.active]="tabActiva() === 'reportes'" (click)="setTab('reportes')">
+          📊 Reportes & Estadísticas
+        </button>
+      }
+      @if (puedeVerModulo('modulo_propuestas')) {
+        <button class="tab-btn" [class.active]="tabActiva() === 'propuestas'" (click)="setTab('propuestas')">
+          💡 Propuestas Comunidad
+        </button>
+      }
+      @if (puedeVerModulo('modulo_roles')) {
+        <button class="tab-btn" [class.active]="tabActiva() === 'roles'" (click)="setTab('roles')">
+          🛡️ Roles y Permisos (RBAC)
+        </button>
+      }
     </div>
 
     <!-- ===================================================================== -->
@@ -178,7 +196,8 @@
               <th>Producto / Combo</th>
               <th>Categoría</th>
               <th>Precio ARS</th>
-              <th>Puntos Otorgados (RN-08)</th>
+              <th>Canje Catálogo (RN-08)</th>
+              <th>Puntos Otorgados</th>
               <th>Disponibilidad</th>
               <th>Acciones</th>
             </tr>
@@ -195,6 +214,7 @@
               </td>
               <td><span class="badge-cat">{{ item.categoria | uppercase }}</span></td>
               <td class="price-text">{{ item.precioArs | precioArs }}</td>
+              <td><strong class="text-gold">✨ {{ item.puntosCanje | number }} pts</strong></td>
               <td><span class="badge-pts">+{{ item.puntosOtorgados }} pts</span></td>
               <td>
                 <button class="btn-toggle-disp" [class.disp-si]="item.disponible" [class.disp-no]="!item.disponible"
@@ -732,6 +752,15 @@
             (ngModelChange)="onPrecioCandyChange($event)" />
           <span class="desc-subtext text-danger-warning">
             ✨ Otorga {{ candyForm().puntosOtorgados || candyForm().precioArs || 0 }} puntos (RN-08: 1 ARS = 1 punto)
+          </span>
+        </div>
+
+        <div class="form-group-adm">
+          <label>Puntos para Canje por Catálogo (RN-08) *</label>
+          <input type="number" class="input-adm" [ngModel]="candyForm().puntosCanje"
+            (ngModelChange)="candyForm.update(f => ({ ...f, puntosCanje: +$event }))" />
+          <span class="desc-subtext text-gold">
+            ✨ Costo en puntos para canjear este producto a $0 ARS.
           </span>
         </div>
 
