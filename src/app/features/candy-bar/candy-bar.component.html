@@ -263,6 +263,53 @@
               }
             </div>
 
+            <!-- SECCIÓN RESGUARDO Y DEVOLUCIÓN PARA INVITADOS POR EMAIL (RN-21.2) -->
+            <div class="credito-invitado-box">
+              <div class="credito-invitado-header" (click)="toggleCreditoInvitado()">
+                <span class="credito-header-title">
+                  🎟️ ¿Compraste como invitado y se canceló una función?
+                </span>
+                <span class="credito-toggle-icon">{{ mostrarCreditoInvitado() ? '▲' : '▼' }}</span>
+              </div>
+
+              @if (mostrarCreditoInvitado()) {
+                <div class="credito-invitado-body">
+                  <p class="credito-subtext">
+                    Ingresá el correo de tu compra anterior para aplicar tu saldo a favor resguardado (RN-21.2):
+                  </p>
+
+                  @if (compraService.creditoInvitadoAplicado(); as cred) {
+                    <div class="credito-applied-info">
+                      <div>
+                        <strong class="text-success">Crédito Aplicado: -{{ compraService.montoDescuentoCreditoInvitado() | precioArs }}</strong>
+                        <small class="credito-email-info">Cuenta: {{ cred.email }} • Saldo disponible: {{ cred.monto | precioArs }}</small>
+                      </div>
+                      <button type="button" class="btn-remove-cupon" (click)="onQuitarCreditoInvitado()">✕</button>
+                    </div>
+                  } @else {
+                    <div class="cupon-input-group">
+                      <input 
+                        type="email" 
+                        [ngModel]="emailCreditoInput()" 
+                        (ngModelChange)="emailCreditoInput.set($event)"
+                        placeholder="tu-email@ejemplo.com" 
+                        class="cupon-input-field"
+                      />
+                      <button type="button" (click)="onVerificarCreditoInvitado()" [disabled]="verificandoCredito()" class="btn-aplicar-cupon">
+                        {{ verificandoCredito() ? 'Verificando...' : 'Verificar' }}
+                      </button>
+                    </div>
+                  }
+
+                  @if (mensajeCreditoInvitado(); as msg) {
+                    <small class="cupon-msg-text" [style.color]="msg.tipo === 'exito' ? 'var(--color-success)' : (msg.tipo === 'info' ? 'var(--color-gold)' : 'var(--color-danger)')">
+                      {{ msg.texto }}
+                    </small>
+                  }
+                </div>
+              }
+            </div>
+
             <!-- SECCIÓN PROGRAMA DE FIDELIZACIÓN (RN-08 Corregido: Canje por Catálogo) -->
             @if (authService.estaAutenticado()) {
               <div class="points-canje-box">
@@ -304,6 +351,13 @@
               </div>
             }
 
+            @if (compraService.montoDescuentoCreditoInvitado() > 0) {
+              <div class="total-row total-row-success">
+                <span>Crédito Reembolsado por Función Cancelada (RN-21.2):</span>
+                <strong class="text-success">-{{ compraService.montoDescuentoCreditoInvitado() | precioArs }}</strong>
+              </div>
+            }
+
             <div class="total-row points-row">
               <span>Puntos a Acumular (RN-08):</span>
               <strong class="points-val">
@@ -334,6 +388,61 @@
                 <span>🎟️ Entradas ({{ compraService.butacasSeleccionadas().length }} butacas):</span>
                 <strong>{{ compraService.subtotalButacasArs() | precioArs }}</strong>
               </div>
+
+              <!-- SECCIÓN RESGUARDO Y DEVOLUCIÓN PARA INVITADOS POR EMAIL (RN-21.2) -->
+              <div class="credito-invitado-box">
+                <div class="credito-invitado-header" (click)="toggleCreditoInvitado()">
+                  <span class="credito-header-title">
+                    🎟️ ¿Compraste como invitado y se canceló una función?
+                  </span>
+                  <span class="credito-toggle-icon">{{ mostrarCreditoInvitado() ? '▲' : '▼' }}</span>
+                </div>
+
+                @if (mostrarCreditoInvitado()) {
+                  <div class="credito-invitado-body">
+                    <p class="credito-subtext">
+                      Ingresá el correo de tu compra anterior para aplicar tu saldo a favor (RN-21.2):
+                    </p>
+
+                    @if (compraService.creditoInvitadoAplicado(); as cred) {
+                      <div class="credito-applied-info">
+                        <div>
+                          <strong class="text-success">Crédito Aplicado: -{{ compraService.montoDescuentoCreditoInvitado() | precioArs }}</strong>
+                          <small class="credito-email-info">Cuenta: {{ cred.email }} • Saldo disponible: {{ cred.monto | precioArs }}</small>
+                        </div>
+                        <button type="button" class="btn-remove-cupon" (click)="onQuitarCreditoInvitado()">✕</button>
+                      </div>
+                    } @else {
+                      <div class="cupon-input-group">
+                        <input 
+                          type="email" 
+                          [ngModel]="emailCreditoInput()" 
+                          (ngModelChange)="emailCreditoInput.set($event)"
+                          placeholder="tu-email@ejemplo.com" 
+                          class="cupon-input-field"
+                        />
+                        <button type="button" (click)="onVerificarCreditoInvitado()" [disabled]="verificandoCredito()" class="btn-aplicar-cupon">
+                          {{ verificandoCredito() ? 'Verificando...' : 'Verificar' }}
+                        </button>
+                      </div>
+                    }
+
+                    @if (mensajeCreditoInvitado(); as msg) {
+                      <small class="cupon-msg-text" [style.color]="msg.tipo === 'exito' ? 'var(--color-success)' : (msg.tipo === 'info' ? 'var(--color-gold)' : 'var(--color-danger)')">
+                        {{ msg.texto }}
+                      </small>
+                    }
+                  </div>
+                }
+              </div>
+
+              @if (compraService.montoDescuentoCreditoInvitado() > 0) {
+                <div class="total-row total-row-success">
+                  <span>Crédito Reembolsado (RN-21.2):</span>
+                  <strong class="text-success">-{{ compraService.montoDescuentoCreditoInvitado() | precioArs }}</strong>
+                </div>
+              }
+
               <div class="total-row final-total-row">
                 <span>Monto Total:</span>
                 <strong class="total-val">{{ compraService.totalCompraArs() | precioArs }}</strong>
@@ -486,6 +595,13 @@
         <div class="discount-line-puntos">
           <span>Canje de Productos por Catálogo (RN-08):</span>
           <strong class="text-gold">-{{ compraService.totalPuntosCanjeados() | number }} pts (Bonificado $0 ARS)</strong>
+        </div>
+      }
+
+      @if (compraService.montoDescuentoCreditoInvitado() > 0) {
+        <div class="discount-line-cupon">
+          <span>Crédito Reembolsado Invitado (RN-21.2):</span>
+          <strong class="text-success">-{{ compraService.montoDescuentoCreditoInvitado() | precioArs }}</strong>
         </div>
       }
 

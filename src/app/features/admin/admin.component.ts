@@ -171,6 +171,10 @@ export class AdminComponent implements OnInit {
   salas = signal<Sala[]>([]);
   funciones = signal<FuncionItem[]>([]);
   cargandoFunciones = signal<boolean>(false);
+  readonly modalCancelarFuncionAbierto = signal<boolean>(false);
+  readonly funcionACancelar = signal<FuncionItem | null>(null);
+  readonly motivoCancelacionTecnica = signal<string>('Inconvenientes técnicos en sala de proyección');
+  readonly procesandoCancelacionTecnica = signal<boolean>(false);
   funcionForm = signal<{
     peliculaId: string;
     salaId: string;
@@ -708,7 +712,7 @@ export class AdminComponent implements OnInit {
   }
 
   async eliminarFuncion(fn: FuncionItem): Promise<void> {
-    if (!confirm(`¿Cancelar función de "${fn.peliculaTitulo}" en ${fn.salaNombre}?`)) return;
+    if (!confirm(`¿Eliminar función de "${fn.peliculaTitulo}" en ${fn.salaNombre} de la programación?`)) return;
 
     const res = await this.funcionRepository.eliminarFuncion(fn.id);
     if (res.exito) {
@@ -716,6 +720,44 @@ export class AdminComponent implements OnInit {
       await this.cargarDatosProgramacion();
     } else {
       this.mostrarNotificacion('error', res.mensaje || 'No se pudo eliminar la función.');
+    }
+  }
+
+  // --- CANCELACIÓN MASIVA POR INCIDENCIA TÉCNICA (RF-21 / RN-21) ---
+  abrirModalCancelarTecnica(fn: FuncionItem): void {
+    this.funcionACancelar.set(fn);
+    this.motivoCancelacionTecnica.set('Inconvenientes técnicos en sala de proyección');
+    this.modalCancelarFuncionAbierto.set(true);
+  }
+
+  cerrarModalCancelarTecnica(): void {
+    this.modalCancelarFuncionAbierto.set(false);
+    this.funcionACancelar.set(null);
+  }
+
+  async confirmarCancelacionTecnica(): Promise<void> {
+    const fn = this.funcionACancelar();
+    if (!fn) return;
+
+    const motivo = this.motivoCancelacionTecnica().trim() || 'Inconvenientes técnicos en sala de proyección';
+    this.procesandoCancelacionTecnica.set(true);
+
+    try {
+      const res = await this.funcionRepository.cancelarFuncionPorCine(fn.id, motivo);
+      if (res.exito) {
+        this.mostrarNotificacion(
+          'exito',
+          `⚠️ Función cancelada por incidencia técnica. Reembolsados $${(res.reembolsado || 0).toLocaleString('es-AR')} a ${res.comprasCanceladas || 0} espectadores.`
+        );
+        this.cerrarModalCancelarTecnica();
+        await this.cargarDatosProgramacion();
+      } else {
+        this.mostrarNotificacion('error', res.mensaje || 'Error al cancelar la función.');
+      }
+    } catch (e: any) {
+      this.mostrarNotificacion('error', e.message || 'Error en la cancelación masiva.');
+    } finally {
+      this.procesandoCancelacionTecnica.set(false);
     }
   }
 

@@ -375,8 +375,13 @@
                   </span>
                 }
               </td>
-              <td>
-                <button class="btn-tb-delete" (click)="eliminarFuncion(fn)">🗑️ Cancelar Función</button>
+              <td class="col-actions">
+                <button class="btn-tb-cancel-tech" (click)="abrirModalCancelarTecnica(fn)" title="Cancelar función por incidencia técnica con reembolso 100% (RF-21 / RN-21)">
+                  ⚠️ Incidencia Técnica
+                </button>
+                <button class="btn-tb-delete" (click)="eliminarFuncion(fn)" title="Eliminar función de la grilla">
+                  🗑️ Eliminar
+                </button>
               </td>
             </tr>
             } @empty {
@@ -1001,6 +1006,60 @@
       </button>
       <button type="button" class="btn-danger-modal" (click)="confirmarRechazoPropuesta()" [disabled]="procesandoPropuesta()">
         {{ procesandoPropuesta() ? 'Procesando...' : '✕ Confirmar Rechazo' }}
+      </button>
+    </div>
+  </div>
+</div>
+}
+
+<!-- ========================================================================= -->
+<!-- MODAL DE CANCELACIÓN POR INCIDENCIA TÉCNICA (RF-21 / RN-21)               -->
+<!-- ========================================================================= -->
+@if (modalCancelarFuncionAbierto() && funcionACancelar(); as fn) {
+<div class="modal-overlay" (click)="cerrarModalCancelarTecnica()">
+  <div class="modal-card modal-cancel-tech" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-box">
+        <span class="modal-tag">RF-21 / RN-21 • CONTINGENCIA TÉCNICA</span>
+        <h3>Cancelar Función por Incidencia Técnica</h3>
+      </div>
+      <button class="btn-close-modal" (click)="cerrarModalCancelarTecnica()">✕</button>
+    </div>
+
+    <div class="modal-body-scroll">
+      <div class="alert-box-tech-warning">
+        <span class="warning-icon">🚨</span>
+        <div class="warning-text">
+          <strong>Acción Transaccional Atómica (RN-21):</strong>
+          <p>
+            Al confirmar, se cancelarán de inmediato todas las reservas asociadas, se liberarán las butacas en la sala, se reembolsará el <strong>100% abonado</strong> a la billetera virtual de usuarios registrados (con restitución de puntos) y se resguardará el crédito de invitados por email (RN-21.2).
+          </p>
+        </div>
+      </div>
+
+      <div class="cancel-fn-summary">
+        <p><strong>Película:</strong> {{ fn.peliculaTitulo }}</p>
+        <p><strong>Sala:</strong> {{ fn.salaNombre }} • <strong>Horario:</strong> {{ fn.fechaHora | date:'dd/MM/yyyy HH:mm' }} hs</p>
+      </div>
+
+      <div class="form-group-adm">
+        <label>Motivo Técnico de la Cancelación (Visible para los clientes notificados):</label>
+        <textarea
+          class="input-adm textarea-adm"
+          rows="3"
+          placeholder="Ej: Falla eléctrica en proyector láser / Avería en climatización..."
+          [ngModel]="motivoCancelacionTecnica()"
+          (ngModelChange)="motivoCancelacionTecnica.set($event)"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-cancel-modal" (click)="cerrarModalCancelarTecnica()" [disabled]="procesandoCancelacionTecnica()">
+        Cancelar
+      </button>
+      <button type="button" class="btn-warning-modal" (click)="confirmarCancelacionTecnica()" [disabled]="procesandoCancelacionTecnica()">
+        {{ procesandoCancelacionTecnica() ? 'Procesando Reembolsos...' : '⚠️ Confirmar Cancelación y Reembolso 100%' }}
       </button>
     </div>
   </div>

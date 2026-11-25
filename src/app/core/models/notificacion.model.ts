@@ -21,12 +21,15 @@ export type TipoNotificacion =
 
 export interface DatosNotificacionAdicionales {
   compraId?: string;
+  funcionId?: string;
+  peliculaId?: string;
   peliculaTitulo?: string;
   salaNombre?: string;
   horario?: string;
   codigoQr?: string;
   montoReintegrado?: number;
   butacas?: string[];
+  [key: string]: any;
 }
 
 export interface NotificacionUsuario {

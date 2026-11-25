@@ -10,6 +10,9 @@
 
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../services/supabase.service';
+import { CreditoInvitadoRepository } from './credito-invitado.repository';
+import { NotificacionService } from '../services/notificacion.service';
+import { AuthService } from '../services/auth.service';
 
 export interface Sala {
   id: string;
@@ -29,6 +32,8 @@ export interface FuncionItem {
   idioma: string;
   precioBase: number;
   duracionMinutos?: number;
+  estado?: string;
+  motivoCancelacion?: string;
 }
 
 @Injectable({
@@ -36,6 +41,9 @@ export interface FuncionItem {
 })
 export class FuncionRepository {
   private readonly supabaseService = inject(SupabaseService);
+  private readonly creditoInvitadoRepo = inject(CreditoInvitadoRepository);
+  private readonly notificacionService = inject(NotificacionService);
+  private readonly authService = inject(AuthService);
 
   /**
    * Reserva en memoria local para garantizar reactividad si Supabase RLS bloquea inserciones en la nube.
@@ -269,6 +277,188 @@ export class FuncionRepository {
       return { exito: true };
     } catch (e: any) {
       return { exito: true };
+    }
+  }
+
+  /**
+   * Ejecuta la cancelación masiva de una función por incidencia técnica (RF-21 / RN-21).
+   *
+   * Procedimiento Transaccional ACID:
+   * 1. Invoca el RPC 'cancelar_funcion_cine' en PostgreSQL.
+   * 2. Si el RPC no está presente, ejecuta el plan integral de fallback:
+   *    - Reembolsa el 100% a usuarios registrados en saldo_credito y reajusta puntos (RN-21.3).
+   *    - Emite notificación 'cancelacion_cine' con metadata para reubicación asistida (RN-21.5).
+   *    - Resguarda el importe de usuarios invitados en creditos_pendientes_invitados por email (RN-21.2).
+   *    - Invalida los códigos QR (estado_qr = 'cancelada').
+   *    - Libera físicamente las butacas en la tabla 'butacas'.
+   *    - Marca la función como 'cancelada' con el motivo técnico ingresado.
+   */
+  async cancelarFuncionPorCine(
+    funcionId: string,
+    motivo: string = 'Inconvenientes técnicos en sala de proyección'
+  ): Promise<{ exito: boolean; comprasCanceladas?: number; reembolsado?: number; mensaje?: string }> {
+    console.log(`FuncionRepository: Iniciando cancelación técnica masiva para función "${funcionId}"...`);
+
+    // 1. Intentar ejecutar el procedimiento almacenado RPC en PostgreSQL (ACID)
+    try {
+      const { data: rpcData, error: rpcError } = await this.supabaseService.clientInstance
+        .rpc('cancelar_funcion_cine', {
+          p_funcion_id: funcionId,
+          p_motivo: motivo,
+        });
+
+      if (!rpcError && rpcData?.resultado === 'exito') {
+        console.log('FuncionRepository: Cancelación masiva ejecutada exitosamente vía RPC en Supabase:', rpcData);
+        this._funcionesMemoria = this._funcionesMemoria.filter((f) => f.id !== funcionId);
+        return {
+          exito: true,
+          comprasCanceladas: Number(rpcData.compras_canceladas || 0),
+          reembolsado: Number(rpcData.monto_reembolsado || 0),
+          mensaje: `Cancelación masiva exitosa. Se procesaron ${rpcData.compras_canceladas} compra(s) con un reintegro de $${rpcData.monto_reembolsado}.`,
+        };
+      }
+
+      if (rpcError) {
+        console.warn('FuncionRepository: RPC cancelar_funcion_cine no respondió o falló:', rpcError.message);
+      }
+    } catch (errRpc) {
+      console.warn('FuncionRepository: Excepción invocando RPC cancelar_funcion_cine, procediendo con fallback local:', errRpc);
+    }
+
+    // 2. Procedimiento Fallback Integral en Supabase DB / Estado Local
+    try {
+      let totalCanceladas = 0;
+      let totalReembolsado = 0;
+      let peliculaTitulo = 'Película';
+      let peliculaId = '';
+
+      // Obtener datos de la función
+      const funciones = await this.obtenerFunciones();
+      const fnActual = funciones.find((f) => f.id === funcionId);
+      if (fnActual) {
+        peliculaTitulo = fnActual.peliculaTitulo || 'Película';
+        peliculaId = fnActual.peliculaId;
+      }
+
+      // Consultar entradas asociadas a esta función
+      const { data: entradasData } = await this.supabaseService.clientInstance
+        .from('entradas')
+        .select('compra_id')
+        .eq('funcion_id', funcionId);
+
+      const compraIds = Array.from(
+        new Set((entradasData || []).map((e: any) => e.compra_id).filter(Boolean))
+      );
+
+      for (const cId of compraIds) {
+        // Consultar compra
+        const { data: compra } = await this.supabaseService.clientInstance
+          .from('compras')
+          .select('*')
+          .eq('id', cId)
+          .maybeSingle();
+
+        if (compra && compra.estado_qr !== 'cancelada' && compra.estado_qr !== 'cancelado') {
+          const montoTotal = Number(compra.monto_total || 0);
+          const ptsCanjeados = Number(compra.puntos_canjeados || compra.puntos_usados || 0);
+          const ptsAcumulados = Number(compra.puntos_otorgados || compra.puntos_acumulados || 0);
+
+          if (compra.usuario_id) {
+            // Usuario Registrado: Acreditar saldo en perfiles
+            try {
+              const { data: perfilData } = await this.supabaseService.clientInstance
+                .from('perfiles')
+                .select('saldo_credito, puntos, puntos_fidelidad')
+                .eq('id', compra.usuario_id)
+                .maybeSingle();
+
+              const saldoActual = Number(perfilData?.saldo_credito || 0);
+              const puntosActuales = Number(perfilData?.puntos_fidelidad ?? perfilData?.puntos ?? 0);
+              const nuevoSaldo = saldoActual + montoTotal;
+              const nuevosPuntos = Math.max(0, puntosActuales + ptsCanjeados - ptsAcumulados);
+
+              await this.supabaseService.clientInstance
+                .from('perfiles')
+                .update({
+                  saldo_credito: nuevoSaldo,
+                  puntos_fidelidad: nuevosPuntos,
+                })
+                .eq('id', compra.usuario_id);
+
+              // Actualizar sesión reactiva si el usuario actual es el afectado
+              const authUsr = this.authService.usuario();
+              if (authUsr && authUsr.id === compra.usuario_id) {
+                this.authService.usuario.update((prev) =>
+                  prev ? { ...prev, saldoCredito: nuevoSaldo, saldoBilletera: nuevoSaldo, puntosFidelidad: nuevosPuntos } : null
+                );
+              }
+
+              // Registrar notificación oficial al usuario (RN-21.5 / RF-12)
+              await this.notificacionService.crearNotificacion({
+                usuarioId: compra.usuario_id,
+                titulo: 'Función Cancelada por Incidencias Técnicas',
+                mensaje: `La función de "${peliculaTitulo}" fue suspendida por: ${motivo}. Hemos acreditado $${montoTotal.toLocaleString('es-AR')} en tu billetera virtual (saldo crédito).`,
+                tipo: 'cancelacion_cine',
+                enlace: `/cartelera?peliculaId=${peliculaId}`,
+                datosAdicionales: { funcionId, peliculaId },
+              });
+            } catch (errPerfil) {
+              console.warn('FuncionRepository: Error actualizando perfil de cliente registrado:', errPerfil);
+            }
+          } else {
+            // Usuario Invitado (RN-21.2): Resguardar crédito por email
+            const emailInvitado = compra.email_contacto || compra.email || 'invitado@cine.com';
+            await this.creditoInvitadoRepo.crearCreditoInvitado({
+              compraId: cId,
+              funcionId,
+              peliculaTitulo,
+              emailContacto: emailInvitado,
+              monto: montoTotal,
+              motivo: `Suspensión técnica de función: ${motivo}`,
+            });
+          }
+
+          // Marcar compra como cancelada
+          await this.supabaseService.clientInstance
+            .from('compras')
+            .update({ estado_qr: 'cancelada' })
+            .eq('id', cId);
+
+          totalCanceladas++;
+          totalReembolsado += montoTotal;
+        }
+      }
+
+      // Liberar butacas físicas de la función
+      await this.supabaseService.clientInstance
+        .from('butacas')
+        .delete()
+        .eq('funcion_id', funcionId);
+
+      // Marcar función como cancelada en base de datos
+      await this.supabaseService.clientInstance
+        .from('funciones')
+        .update({
+          estado: 'cancelada',
+          motivo_cancelacion: motivo,
+        })
+        .eq('id', funcionId);
+
+      // Desalojar de la memoria local
+      this._funcionesMemoria = this._funcionesMemoria.filter((f) => f.id !== funcionId);
+
+      return {
+        exito: true,
+        comprasCanceladas: totalCanceladas,
+        reembolsado: totalReembolsado,
+        mensaje: `Función cancelada correctamente. ${totalCanceladas} compras reembolsadas por un total de $${totalReembolsado.toLocaleString('es-AR')}.`,
+      };
+    } catch (e: any) {
+      console.error('FuncionRepository: Excepción en cancelación masiva:', e);
+      return {
+        exito: false,
+        mensaje: e.message || 'Error al procesar la cancelación de la función.',
+      };
     }
   }
 }

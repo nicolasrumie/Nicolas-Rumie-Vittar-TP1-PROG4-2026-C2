@@ -532,6 +532,72 @@
   font-size: 0.75rem;
 }
 
+/* ========================================================================= */
+/* RESGUARDO Y DEVOLUCIÓN PARA INVITADOS POR EMAIL (RN-21.2)                 */
+/* ========================================================================= */
+.credito-invitado-box {
+  background: rgba(16, 185, 129, 0.05);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: var(--radius-md);
+  margin: 0.8rem 0;
+  overflow: hidden;
+}
+
+.credito-invitado-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0.8rem;
+  background: rgba(16, 185, 129, 0.1);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.credito-invitado-header:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.credito-header-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #34d399;
+  line-height: 1.3;
+}
+
+.credito-toggle-icon {
+  font-size: 0.7rem;
+  color: #34d399;
+}
+
+.credito-invitado-body {
+  padding: 0.75rem 0.8rem;
+  border-top: 1px solid rgba(16, 185, 129, 0.15);
+}
+
+.credito-subtext {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  margin: 0 0 0.5rem 0;
+  line-height: 1.3;
+}
+
+.credito-applied-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+}
+
+.credito-email-info {
+  display: block;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+  margin-top: 0.15rem;
+}
+
 /* Panel Canje Puntos */
 .points-canje-box {
   background: var(--color-gold-bg);

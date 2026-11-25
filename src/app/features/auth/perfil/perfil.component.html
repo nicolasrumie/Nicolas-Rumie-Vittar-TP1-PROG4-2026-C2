@@ -158,8 +158,8 @@
             <div *ngIf="c.estadoQr === 'cancelada'" class="compra-cancelada-banner">
               <span class="icon-refund">💰</span>
               <div class="refund-info">
-                <strong>Reserva Cancelada y Reembolsada</strong>
-                <p>El importe total de {{ c.montoTotal | precioArs }} fue reintegrado a tu Billetera Virtual (Saldo Crédito).</p>
+                <strong>Función Cancelada por Incidencia Técnica (RF-21)</strong>
+                <p>El 100% abonado ({{ c.montoTotal | precioArs }}) fue acreditado en tu Billetera Virtual (Saldo Crédito). Podés reubicarte fácilmente en otra función.</p>
               </div>
             </div>
             <div class="compra-detail-row">
@@ -235,6 +235,16 @@
             >
               ⭐ Reseña
             </button>
+
+            <a 
+              *ngIf="c.estadoQr === 'cancelada'"
+              [routerLink]="['/cartelera']" 
+              [queryParams]="c.peliculaId ? { peliculaId: c.peliculaId } : {}"
+              class="btn-action-reubicar"
+              title="Reubicarme en otra proyección de esta película usando mi saldo crédito (RN-21.5)"
+            >
+              🔄 Reubicarme en otra función
+            </a>
 
             <button 
               *ngIf="c.estadoQr !== 'cancelada' && c.estadoQr !== 'escaneado'" 

@@ -26,6 +26,7 @@ import { Router } from '@angular/router';
 import { CandyService, CandyItem } from '../../core/services/candy.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CompraService } from '../../core/services/compra.service';
+import { CreditoInvitadoRepository } from '../../core/repositories/credito-invitado.repository';
 import { PrecioArsPipe } from '../../shared/pipes/precio-ars.pipe';
 import { HeaderComponent } from '../../shared/components/header/header.component';
 import { FormsModule } from '@angular/forms';
@@ -42,11 +43,18 @@ export class CandyBarComponent implements OnInit, OnDestroy {
   readonly candyService = inject(CandyService);
   readonly authService = inject(AuthService);
   readonly compraService = inject(CompraService);
+  private readonly creditoInvitadoRepo = inject(CreditoInvitadoRepository);
   private readonly router = inject(Router);
 
   readonly notificacionPago = signal<{ tipo: 'exito' | 'info'; texto: string } | null>(null);
   readonly codigoCuponInput = signal<string>('');
   readonly qrCodeDataUrl = signal<string>('');
+
+  // Resguardo y Devolución para Invitados por Email (RN-21.2)
+  readonly mostrarCreditoInvitado = signal<boolean>(false);
+  readonly emailCreditoInput = signal<string>('');
+  readonly verificandoCredito = signal<boolean>(false);
+  readonly mensajeCreditoInvitado = signal<{ tipo: 'exito' | 'error' | 'info'; texto: string } | null>(null);
 
   constructor() {
     // Generar automáticamente el código QR real matricial cuando se confirma una compra exitosa
@@ -84,6 +92,63 @@ export class CandyBarComponent implements OnInit, OnDestroy {
   onRemoverCupon(): void {
     this.codigoCuponInput.set('');
     this.compraService.removerCupon();
+  }
+
+  // =========================================================================
+  // GESTIÓN DE CRÉDITO PARA INVITADOS (RN-21.2)
+  // =========================================================================
+  toggleCreditoInvitado(): void {
+    this.mostrarCreditoInvitado.update((v) => !v);
+  }
+
+  async onVerificarCreditoInvitado(): Promise<void> {
+    const email = this.emailCreditoInput().trim();
+    if (!email || !email.includes('@')) {
+      this.mensajeCreditoInvitado.set({
+        tipo: 'error',
+        texto: 'Por favor, ingresá un correo electrónico válido.',
+      });
+      return;
+    }
+
+    this.verificandoCredito.set(true);
+    this.mensajeCreditoInvitado.set(null);
+
+    try {
+      const { totalDisponible, creditos } = await this.creditoInvitadoRepo.obtenerTotalCreditoDisponible(email);
+      if (totalDisponible <= 0 || creditos.length === 0) {
+        this.mensajeCreditoInvitado.set({
+          tipo: 'info',
+          texto: `No se registraron créditos pendientes de compensación para "${email}".`,
+        });
+        return;
+      }
+
+      const primerCredito = creditos[0];
+      this.compraService.aplicarCreditoInvitado({
+        id: primerCredito.id,
+        email,
+        monto: totalDisponible,
+        motivo: primerCredito.motivo || 'Compensación por función cancelada',
+      });
+
+      this.mensajeCreditoInvitado.set({
+        tipo: 'exito',
+        texto: `¡Crédito verificado! Se aplicó un saldo a favor de $${totalDisponible.toLocaleString('es-AR')} a tu compra.`,
+      });
+    } catch (e: any) {
+      this.mensajeCreditoInvitado.set({
+        tipo: 'error',
+        texto: 'Error al verificar créditos pendientes. Intente nuevamente.',
+      });
+    } finally {
+      this.verificandoCredito.set(false);
+    }
+  }
+
+  onQuitarCreditoInvitado(): void {
+    this.compraService.quitarCreditoInvitado();
+    this.mensajeCreditoInvitado.set(null);
   }
 
   /**

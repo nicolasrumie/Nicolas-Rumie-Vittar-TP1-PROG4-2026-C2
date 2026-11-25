@@ -817,6 +817,7 @@ export class CompraRepository {
 
         // 2. Obtener datos de la función, película y sala
         let peliculaTitulo = 'Película Lumina Cine';
+        let peliculaId: string | undefined = undefined;
         let salaNombre = 'Sala de Proyección';
         let horario = '';
         const funcionId = entradasData?.[0]?.funcion_id;
@@ -845,6 +846,7 @@ export class CompraRepository {
                 esFutura = fecha.getTime() > Date.now();
               }
               if (fn.pelicula_id) {
+                peliculaId = fn.pelicula_id;
                 const { data: peli } = await this.supabaseService.clientInstance
                   .from('peliculas')
                   .select('titulo')
@@ -901,6 +903,7 @@ export class CompraRepository {
           creadoEn: c.creado_en,
           puntosOtorgados: c.puntos_otorgados || 0,
           peliculaTitulo,
+          peliculaId,
           salaNombre,
           horario,
           funcionId,

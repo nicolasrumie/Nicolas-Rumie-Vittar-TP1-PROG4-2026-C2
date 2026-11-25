@@ -19,6 +19,7 @@ import { CompraRepository } from '../repositories/compra.repository';
 import { FuncionRepository, FuncionItem } from '../repositories/funcion.repository';
 import { CuponRepository, CuponBeneficio } from '../repositories/cupon.repository';
 import { UsuarioRepository } from '../repositories/usuario.repository';
+import { CreditoInvitadoRepository } from '../repositories/credito-invitado.repository';
 import { PeliculaService, PeliculaCompleta } from './pelicula.service';
 import { AuthService } from './auth.service';
 import { CandyService } from './candy.service';
@@ -48,6 +49,7 @@ export interface ResumenCompra {
   subtotalSinDescuento: number;
   montoDescuentoCupon: number;
   montoDescuentoPuntos: number;
+  montoDescuentoCreditoInvitado?: number;
   cuponCodigo?: string;
   puntosUsados: number;
   montoTotal: number;
@@ -64,6 +66,7 @@ export class CompraService {
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly cuponRepository = inject(CuponRepository);
   private readonly usuarioRepository = inject(UsuarioRepository);
+  private readonly creditoInvitadoRepo = inject(CreditoInvitadoRepository);
   private readonly peliculaService = inject(PeliculaService);
   private readonly authService = inject(AuthService);
   private readonly candyService = inject(CandyService);
@@ -174,13 +177,47 @@ export class CompraService {
       .reduce((sum, i) => sum + i.producto.precioArs * i.cantidad, 0);
   });
 
+  /**
+   * Crédito resguardado por cancelación de funciones para compradores invitados (RN-21.2).
+   */
+  readonly creditoInvitadoAplicado = signal<{
+    id?: string;
+    email: string;
+    monto: number;
+    motivo: string;
+  } | null>(null);
+
+  /**
+   * Importe del crédito de invitado efectivamente aplicado a la orden (topeado al total restante).
+   */
+  readonly montoDescuentoCreditoInvitado = computed(() => {
+    const cred = this.creditoInvitadoAplicado();
+    if (!cred) return 0;
+    const subtotalRestante = Math.max(0, this.subtotalSinDescuentoArs() - this.montoDescuentoCupon());
+    return Math.min(cred.monto, subtotalRestante);
+  });
+
   readonly totalDescuentoArs = computed(() => {
-    return this.montoDescuentoCupon();
+    return this.montoDescuentoCupon() + this.montoDescuentoCreditoInvitado();
   });
 
   readonly totalCompraArs = computed(() => {
     return Math.max(0, this.subtotalSinDescuentoArs() - this.totalDescuentoArs());
   });
+
+  /**
+   * Aplica un crédito pendiente por función cancelada para compradores invitados (RN-21.2).
+   */
+  aplicarCreditoInvitado(credito: { id?: string; email: string; monto: number; motivo: string }): void {
+    this.creditoInvitadoAplicado.set(credito);
+  }
+
+  /**
+   * Remueve el crédito de invitado previamente aplicado.
+   */
+  quitarCreditoInvitado(): void {
+    this.creditoInvitadoAplicado.set(null);
+  }
 
   readonly totalPuntosFidelidad = computed(() => {
     // RN-08: Cada $1 ARS abonado en efectivo/tarjeta genera 1 punto
@@ -497,9 +534,29 @@ export class CompraService {
         puntosOtorgados,
         puntosUsados: ptsUsados,
         medioPago: nombreMedioPago,
+        emailInvitado: this.creditoInvitadoAplicado()?.email || undefined,
       });
 
       if (res.exito) {
+        // Canjear y asentar crédito de invitado si fue aplicado (RN-21.2)
+        const credInvitado = this.creditoInvitadoAplicado();
+        if (credInvitado) {
+          try {
+            if (credInvitado.id) {
+              await this.creditoInvitadoRepo.canjearCredito(credInvitado.id, res.compraId);
+            } else {
+              await this.creditoInvitadoRepo.canjearCreditosPorMonto(
+                credInvitado.email,
+                this.montoDescuentoCreditoInvitado(),
+                res.compraId
+              );
+            }
+          } catch (eCred) {
+            console.warn('CompraService: Error al canjear crédito de invitado:', eCred);
+          }
+          this.creditoInvitadoAplicado.set(null);
+        }
+
         // Descontar saldo de Billetera Virtual (saldo_credito) si corresponde
         if (esBilletera && totalArs > 0 && usuario) {
           const resSaldo = await this.usuarioRepository.descontarSaldo(usuario.id, saldoDisponible, totalArs);
@@ -556,6 +613,7 @@ export class CompraService {
           subtotalSinDescuento: this.subtotalSinDescuentoArs(),
           montoDescuentoCupon: this.montoDescuentoCupon(),
           montoDescuentoPuntos: this.montoDescuentoPuntos(),
+          montoDescuentoCreditoInvitado: this.montoDescuentoCreditoInvitado(),
           cuponCodigo: this.cuponAplicado()?.codigo,
           puntosUsados: ptsUsados,
           montoTotal: totalArs,
@@ -566,9 +624,10 @@ export class CompraService {
         this.resumenCompraExitosa.set(resumen);
         this.cerrarModalConfirmacion();
 
-        // Limpiar estado del carrito y cupones
+        // Limpiar estado del carrito, cupones y créditos
         this.candyService.vaciarCarrito();
         this.removerCupon();
+        this.quitarCreditoInvitado();
         this.puntosUsados.set(0);
 
         return true;
