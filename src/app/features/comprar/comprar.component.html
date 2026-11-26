@@ -49,6 +49,49 @@
           {{ funcion()?.fechaHora | date:'dd/MM/yyyy • HH:mm' }} hs •
           ⏱️ {{ pelicula()?.duracionMinutos || 120 }} min
         </p>
+
+        <!-- BANNER DE TURNO EXCLUSIVO DE 15 MINUTOS EN LISTA DE ESPERA (RF-20 / RN-20.4) -->
+        @if (tieneTurnoExclusivoActivo()) {
+          <div class="espera-turno-activo-banner">
+            <div class="espera-turno-left">
+              <span class="espera-badge-live">⏰ RESERVA EXCLUSIVA ACTIVA</span>
+              <p class="espera-turno-desc">
+                Se liberó un cupo para vos por orden de llegada. Seleccioná tu butaca y completá la compra antes de que finalice el tiempo.
+              </p>
+            </div>
+            <div class="espera-countdown-box">
+              <span class="countdown-caption">Tu turno expira en:</span>
+              <strong class="countdown-digits">{{ tiempoRestanteTurnoTexto() }} min</strong>
+            </div>
+          </div>
+        } @else if (esModoListaEspera()) {
+          <!-- BANNER DE AFORO 100% AGOTADO / RETENIDO POR COLA FIFO (RN-20.1 / RN-20.4) -->
+          <div class="aforo-agotado-banner">
+            <div class="aforo-agotado-info">
+              <span class="aforo-agotado-badge">🔴 AFORO 100% COMPLETO</span>
+              <p>
+                No quedan localidades libres para venta general en esta función. Anotate en la <strong>Lista de Espera FIFO</strong> y recibirás notificación inmediata con <strong>15 minutos de reserva exclusiva</strong> si otro espectador cancela su entrada.
+              </p>
+            </div>
+            @if (miInscripcionEspera()?.estado === 'en_espera') {
+              <div class="puesto-fila-pill">
+                <span>Tu posición actual</span>
+                <strong>N.º {{ miInscripcionEspera()!.puestoActual }}</strong>
+              </div>
+            }
+          </div>
+        }
+
+        @if (mensajeListaEspera(); as msgEsp) {
+          <div
+            class="mensaje-espera-toast"
+            [class.toast-exito]="msgEsp.tipo === 'exito'"
+            [class.toast-error]="msgEsp.tipo === 'error'"
+          >
+            <span>{{ msgEsp.texto }}</span>
+            <button type="button" class="btn-close-alert" (click)="mensajeListaEspera.set(null)">✕</button>
+          </div>
+        }
       </div>
 
       <!-- STEPPER DE COMPRA MULTIPASO -->
@@ -186,38 +229,76 @@
       </div>
     }
 
-    <!-- BARRA INFERIOR FLOTANTE DE SELECCIÓN Y AVANCE AL PASO 2 -->
-    <div class="bottom-checkout-bar">
-      <div class="selection-summary">
-        <span class="summary-label">BUTACAS SELECCIONADAS</span>
-        @if (asientosSeleccionados().length > 0) {
-          <div class="summary-details">
-            <span class="seats-list">
-              @for (s of asientosSeleccionados(); track s.id; let isLast = $last) {
-                <strong 
-                  class="seat-code-pill"
-                  [class.tipo-accesible]="s.tipo === 'accesible'"
-                  [class.tipo-vip]="s.tipo === 'vip'">
-                  {{ s.codigo }} ({{ s.tipo | uppercase }})
-                </strong>{{ isLast ? '' : ' ' }}
-              }
+    <!-- BARRA INFERIOR FLOTANTE DE SELECCIÓN Y AVANCE AL PASO 2 / LISTA DE ESPERA (RF-20) -->
+    <div class="bottom-checkout-bar" [class.bar-modo-espera]="esModoListaEspera()">
+      @if (esModoListaEspera()) {
+        <div class="selection-summary">
+          <span class="summary-label">ESTADO DE DISPONIBILIDAD (RF-20 / RN-20)</span>
+          @if (miInscripcionEspera()?.estado === 'en_espera') {
+            <div class="summary-details">
+              <span class="espera-inscrito-text">
+                ✓ Inscripto en cola prioritaria FIFO • <strong>Posición N.º {{ miInscripcionEspera()!.puestoActual }}</strong>
+              </span>
+              <span class="seats-count-badge">({{ totalEnEsperaFuncion() }} {{ totalEnEsperaFuncion() === 1 ? 'persona en espera' : 'personas en espera' }})</span>
+            </div>
+          } @else {
+            <span class="empty-selection-msg">
+              Función agotada (0 butacas disponibles) • {{ totalEnEsperaFuncion() }} en lista de espera
             </span>
-            <span class="seats-count-badge">({{ asientosSeleccionados().length }} {{ asientosSeleccionados().length === 1 ? 'butaca' : 'butacas' }})</span>
-            <span class="subtotal-val">{{ totalButacasArs() | precioArs }}</span>
-          </div>
-        } @else {
-          <span class="empty-selection-msg">Ninguna butaca elegida</span>
-        }
-      </div>
+          }
+        </div>
 
-      <button
-        type="button"
-        class="btn-continuar-candy"
-        [disabled]="asientosSeleccionados().length === 0"
-        (click)="continuarAlCandyBar()"
-      >
-        CONTINUAR AL CANDY BAR →
-      </button>
+        @if (miInscripcionEspera()?.estado === 'en_espera') {
+          <button type="button" class="btn-lista-espera inscrito" disabled>
+            ✓ EN LISTA DE ESPERA (PUESTO N.º {{ miInscripcionEspera()!.puestoActual }})
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn-lista-espera"
+            [disabled]="inscribiendoEspera()"
+            (click)="anotarseEnListaEspera()"
+          >
+            {{ inscribiendoEspera() ? 'ANOTANDO EN FILA...' : '📋 ANOTARME EN LISTA DE ESPERA' }}
+          </button>
+        }
+      } @else {
+        <div class="selection-summary">
+          <span class="summary-label">
+            BUTACAS SELECCIONADAS
+            @if (tieneTurnoExclusivoActivo()) {
+              <span class="inline-timer-chip">⏰ Turno expira en {{ tiempoRestanteTurnoTexto() }} min</span>
+            }
+          </span>
+          @if (asientosSeleccionados().length > 0) {
+            <div class="summary-details">
+              <span class="seats-list">
+                @for (s of asientosSeleccionados(); track s.id; let isLast = $last) {
+                  <strong 
+                    class="seat-code-pill"
+                    [class.tipo-accesible]="s.tipo === 'accesible'"
+                    [class.tipo-vip]="s.tipo === 'vip'">
+                    {{ s.codigo }} ({{ s.tipo | uppercase }})
+                  </strong>{{ isLast ? '' : ' ' }}
+                }
+              </span>
+              <span class="seats-count-badge">({{ asientosSeleccionados().length }} {{ asientosSeleccionados().length === 1 ? 'butaca' : 'butacas' }})</span>
+              <span class="subtotal-val">{{ totalButacasArs() | precioArs }}</span>
+            </div>
+          } @else {
+            <span class="empty-selection-msg">Ninguna butaca elegida</span>
+          }
+        </div>
+
+        <button
+          type="button"
+          class="btn-continuar-candy"
+          [disabled]="asientosSeleccionados().length === 0"
+          (click)="continuarAlCandyBar()"
+        >
+          CONTINUAR AL CANDY BAR →
+        </button>
+      }
     </div>
 
   </div>

@@ -1855,6 +1855,29 @@
   margin-bottom: 0.5rem;
 }
 
+/* RN-20.6: Telemetría de Demanda de Lista de Espera en Grilla de Funciones */
+.badge-espera-demanda {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(245, 197, 24, 0.16);
+  border: 1px solid rgba(245, 197, 24, 0.45);
+  color: #fde047;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.badge-espera-cero {
+  display: inline-block;
+  font-size: 0.76rem;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+
 
 
 

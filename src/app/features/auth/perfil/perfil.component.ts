@@ -10,7 +10,7 @@
  * cargada dinámicamente desde la base de datos Supabase (sin arreglos hardcodeados).
  */
 
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
@@ -22,6 +22,8 @@ import { HeaderComponent } from '../../../shared/components/header/header.compon
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { PropuestaRepository } from '../../../core/repositories/propuesta.repository';
 import { PropuestaPelicula } from '../../../core/models/propuesta.model';
+import { ListaEsperaRepository } from '../../../core/repositories/lista-espera.repository';
+import { InscripcionListaEspera } from '../../../core/models/lista-espera.model';
 import { NotificacionService } from '../../../core/services/notificacion.service';
 import * as QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
@@ -33,12 +35,13 @@ import { jsPDF } from 'jspdf';
   templateUrl: './perfil.component.html',
   styleUrl: './perfil.component.css',
 })
-export class PerfilComponent implements OnInit {
+export class PerfilComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   private readonly usuarioRepository = inject(UsuarioRepository);
   private readonly compraRepository = inject(CompraRepository);
   private readonly compraService = inject(CompraService);
   private readonly propuestaRepository = inject(PropuestaRepository);
+  private readonly listaEsperaRepo = inject(ListaEsperaRepository);
   private readonly notificacionService = inject(NotificacionService);
   private readonly route = inject(ActivatedRoute);
 
@@ -62,7 +65,21 @@ export class PerfilComponent implements OnInit {
   mensajeOperacion = signal<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
   // Estados de "Mis Compras y Entradas Adquiridas" (con filtro y paginación progresiva de a 4)
-  pestanaPerfil = signal<'compras' | 'historial' | 'billetera' | 'propuestas'>('compras');
+  pestanaPerfil = signal<'compras' | 'historial' | 'billetera' | 'propuestas' | 'espera'>('compras');
+
+  // --- ESTADOS DE LISTA DE ESPERA DEL CLIENTE (RF-20 / RN-20.5) ---
+  listasEsperaUsuario = signal<InscripcionListaEspera[]>([]);
+  cargandoListasEspera = signal<boolean>(false);
+  procesandoBajaEsperaId = signal<string | null>(null);
+  relojActualMs = signal<number>(Date.now());
+  private timerEsperaPerfilRef: ReturnType<typeof setInterval> | null = null;
+  private tickSyncEsperaPerfil = 0;
+
+  readonly conteoListasEsperaActivas = computed(() => {
+    return this.listasEsperaUsuario().filter(
+      (i) => i.estado === 'en_espera' || i.estado === 'notificado'
+    ).length;
+  });
 
   // --- ESTADOS Y FORMULARIO DE PROPUESTA DE PELÍCULAS (RF-18 / RN-18) ---
   propuestasUsuario = signal<PropuestaPelicula[]>([]);
@@ -132,15 +149,98 @@ export class PerfilComponent implements OnInit {
     this.cargarHistorial();
     this.cargarComprasUsuario();
     this.cargarPropuestas();
+    this.cargarListasEspera();
+    this.iniciarRelojListasEspera();
 
     this.route.queryParamMap.subscribe((params) => {
       const tab = params.get('tab');
       if (tab === 'propuestas') {
         this.pestanaPerfil.set('propuestas');
+      } else if (tab === 'espera') {
+        this.pestanaPerfil.set('espera');
+        this.cargarListasEspera();
       } else if (tab === 'historial' || tab === 'billetera' || tab === 'compras') {
         this.pestanaPerfil.set(tab);
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    if (this.timerEsperaPerfilRef) {
+      clearInterval(this.timerEsperaPerfilRef);
+      this.timerEsperaPerfilRef = null;
+    }
+  }
+
+  // =========================================================================
+  // RF-20 / RN-20.5: MÉTODOS DE MIS LISTAS DE ESPERA EN PERFIL
+  // =========================================================================
+
+  async cargarListasEspera(): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+    this.cargandoListasEspera.set(true);
+    try {
+      const data = await this.listaEsperaRepo.obtenerPorUsuario(usr.id);
+      this.listasEsperaUsuario.set(data);
+    } finally {
+      this.cargandoListasEspera.set(false);
+    }
+  }
+
+  private iniciarRelojListasEspera(): void {
+    if (this.timerEsperaPerfilRef) {
+      clearInterval(this.timerEsperaPerfilRef);
+    }
+    this.timerEsperaPerfilRef = setInterval(async () => {
+      const ahora = Date.now();
+      this.relojActualMs.set(ahora);
+
+      const algunTurnoVencio = this.listasEsperaUsuario().some(
+        (item) =>
+          item.estado === 'notificado' &&
+          item.expiraEn &&
+          new Date(item.expiraEn).getTime() <= ahora
+      );
+
+      this.tickSyncEsperaPerfil++;
+      if (algunTurnoVencio || this.tickSyncEsperaPerfil >= 10) {
+        this.tickSyncEsperaPerfil = 0;
+        const usr = this.authService.usuario();
+        if (usr) {
+          const data = await this.listaEsperaRepo.obtenerPorUsuario(usr.id);
+          this.listasEsperaUsuario.set(data);
+        }
+      }
+    }, 1000);
+  }
+
+  obtenerCuentaRegresivaItem(item: InscripcionListaEspera): string {
+    if (!item.expiraEn) return '00:00';
+    const diffSeg = Math.max(
+      0,
+      Math.floor((new Date(item.expiraEn).getTime() - this.relojActualMs()) / 1000)
+    );
+    const min = String(Math.floor(diffSeg / 60)).padStart(2, '0');
+    const seg = String(diffSeg % 60).padStart(2, '0');
+    return `${min}:${seg}`;
+  }
+
+  async onSalirListaEspera(item: InscripcionListaEspera): Promise<void> {
+    const usr = this.authService.usuario();
+    if (!usr) return;
+
+    this.procesandoBajaEsperaId.set(item.id);
+    try {
+      const res = await this.listaEsperaRepo.cancelarInscripcion(item.id, usr.id);
+      this.mensajeOperacion.set({
+        tipo: res.exito ? 'exito' : 'error',
+        texto: res.mensaje,
+      });
+      await this.cargarListasEspera();
+    } finally {
+      this.procesandoBajaEsperaId.set(null);
+    }
   }
 
   async cargarPropuestas(): Promise<void> {
@@ -374,8 +474,15 @@ export class PerfilComponent implements OnInit {
     const usr = this.authService.usuario();
     if (!compra || !usr) return;
 
+    const codigos = (compra.entradas || []).map((e) => e.codigoButaca);
     this.cancelandoCompraId.set(compra.id);
-    const res = await this.compraRepository.cancelarCompra(compra.id, usr.id);
+    const res = await this.compraRepository.cancelarCompra(compra.id, usr.id, {
+      funcionId: compra.funcionId,
+      peliculaTitulo: compra.peliculaTitulo,
+      salaNombre: compra.salaNombre,
+      horario: compra.horario,
+      butacas: codigos,
+    });
     this.cancelandoCompraId.set(null);
     this.cerrarModalCancelacion();
 
@@ -388,7 +495,6 @@ export class PerfilComponent implements OnInit {
       }
 
       // Desalojar butacas en tiempo real para que queden disponibles inmediatamente
-      const codigos = (compra.entradas || []).map((e) => e.codigoButaca);
       this.compraService.desalojarButacas(codigos);
 
       // Emitir notificación de contingencia / cancelación de reserva (RF-12)
@@ -411,6 +517,7 @@ export class PerfilComponent implements OnInit {
       });
       await this.cargarComprasUsuario();
       await this.cargarHistorial();
+      await this.cargarListasEspera();
       await this.refrescarDatosUsuario();
     } else {
       this.mensajeOperacion.set({

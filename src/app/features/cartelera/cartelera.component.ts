@@ -21,12 +21,14 @@
  *   (Género, Formato, Edad e Idioma).
  */
 
-import { Component, inject, signal, computed, OnInit } from '@angular/core';
+import { Component, inject, signal, computed, OnInit, OnDestroy, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { FuncionRepository, FuncionItem } from '../../core/repositories/funcion.repository';
+import { ListaEsperaRepository } from '../../core/repositories/lista-espera.repository';
+import { InscripcionListaEspera } from '../../core/models/lista-espera.model';
 import { AuthService } from '../../core/services/auth.service';
 import { ResenaService } from '../../core/services/resena.service';
 import { DuracionPipe } from '../../shared/pipes/duracion.pipe';
@@ -41,15 +43,33 @@ import { RestrictEdadDirective } from '../../shared/directives/restrict-edad.dir
   templateUrl: './cartelera.component.html',
   styleUrl: './cartelera.component.css',
 })
-export class CarteleraComponent implements OnInit {
+export class CarteleraComponent implements OnInit, OnDestroy {
   readonly peliculaService = inject(PeliculaService);
   readonly authService = inject(AuthService);
   readonly resenaService = inject(ResenaService);
   private readonly funcionRepository = inject(FuncionRepository);
+  private readonly listaEsperaRepo = inject(ListaEsperaRepository);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  // RF-20 / RN-20: Turno activo en Lista de Espera con cuenta regresiva visible en Cartelera
+  readonly turnoEsperaActivo = signal<InscripcionListaEspera | null>(null);
+  readonly tiempoTurnoCartelera = signal<string>('15:00');
+  private timerCarteleraRef: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    effect(() => {
+      const usr = this.authService.usuario();
+      if (usr) {
+        this.verificarTurnoListaEspera(usr.id);
+      } else {
+        this.turnoEsperaActivo.set(null);
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.iniciarRelojTurnoCartelera();
     this.route.queryParams.subscribe(async (params) => {
       const peliculaId = params['peliculaId'] || params['pelicula'];
       const peliculaTitulo = params['peliculaTitulo'] || params['titulo'];
@@ -275,5 +295,50 @@ export class CarteleraComponent implements OnInit {
     } else {
       this.router.navigate(['/login'], { queryParams: { returnUrl: '/perfil?tab=propuestas' } });
     }
+  }
+
+  ngOnDestroy(): void {
+    if (this.timerCarteleraRef) {
+      clearInterval(this.timerCarteleraRef);
+      this.timerCarteleraRef = null;
+    }
+  }
+
+  async verificarTurnoListaEspera(usuarioId: string): Promise<void> {
+    const lista = await this.listaEsperaRepo.obtenerPorUsuario(usuarioId);
+    const activo = lista.find(
+      (i) => i.estado === 'notificado' && i.expiraEn && new Date(i.expiraEn).getTime() > Date.now()
+    ) || null;
+    this.turnoEsperaActivo.set(activo);
+    this.actualizarTextoRelojCartelera();
+  }
+
+  private actualizarTextoRelojCartelera(): void {
+    const t = this.turnoEsperaActivo();
+    if (!t?.expiraEn) return;
+    const seg = Math.max(0, Math.floor((new Date(t.expiraEn).getTime() - Date.now()) / 1000));
+    const m = String(Math.floor(seg / 60)).padStart(2, '0');
+    const s = String(seg % 60).padStart(2, '0');
+    this.tiempoTurnoCartelera.set(`${m}:${s}`);
+  }
+
+  private iniciarRelojTurnoCartelera(): void {
+    if (this.timerCarteleraRef) clearInterval(this.timerCarteleraRef);
+    this.timerCarteleraRef = setInterval(async () => {
+      const t = this.turnoEsperaActivo();
+      if (!t?.expiraEn) return;
+      const seg = Math.floor((new Date(t.expiraEn).getTime() - Date.now()) / 1000);
+      if (seg <= 0) {
+        this.turnoEsperaActivo.set(null);
+        const usr = this.authService.usuario();
+        if (usr) await this.verificarTurnoListaEspera(usr.id);
+        return;
+      }
+      this.actualizarTextoRelojCartelera();
+    }, 1000);
+  }
+
+  irAComprarTurnoEspera(funcionId: string): void {
+    this.router.navigate(['/comprar', funcionId]);
   }
 }

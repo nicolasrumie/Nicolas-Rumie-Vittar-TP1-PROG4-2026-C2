@@ -1794,3 +1794,61 @@
   }
 }
 
+/* RF-20 / RN-20: Banner de turno activo de Lista de Espera en Cartelera */
+.cartelera-espera-alert {
+  max-width: 1280px;
+  margin: 1rem auto 0 auto;
+  padding: 0.85rem 1.4rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(245, 197, 24, 0.15));
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cartelera-espera-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  color: #f8fafc;
+  font-size: 0.92rem;
+}
+
+.espera-pill-tag {
+  background: #10b981;
+  color: #052e16;
+  font-size: 0.72rem;
+  font-weight: 900;
+  padding: 0.22rem 0.6rem;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+}
+
+.espera-timer-highlight {
+  font-family: 'Courier New', Courier, monospace;
+  color: var(--color-gold, #f5c518);
+  font-size: 1.05rem;
+}
+
+.btn-usar-turno-cartelera {
+  background: var(--color-gold, #f5c518);
+  color: #0f172a;
+  border: none;
+  border-radius: 999px;
+  padding: 0.55rem 1.25rem;
+  font-size: 0.85rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-usar-turno-cartelera:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+

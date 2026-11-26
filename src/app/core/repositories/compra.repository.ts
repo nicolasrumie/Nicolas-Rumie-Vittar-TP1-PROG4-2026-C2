@@ -17,6 +17,7 @@
 
 import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from '../services/supabase.service';
+import { ListaEsperaRepository } from './lista-espera.repository';
 
 export interface EntradaItem {
   id?: string;
@@ -61,6 +62,7 @@ function deducirTipoButaca(codigo: string, tipoEntrada?: string): 'estandar' | '
 })
 export class CompraRepository {
   private readonly supabaseService = inject(SupabaseService);
+  private readonly listaEsperaRepo = inject(ListaEsperaRepository);
 
   /**
    * Reserva en memoria local para la sesión activa.
@@ -921,9 +923,20 @@ export class CompraRepository {
   }
 
   /**
-   * Cancela una compra no utilizada, liberando butacas y reintegrando el dinero a saldo_credito.
+   * Cancela una compra no utilizada, liberando butacas, reintegrando el dinero a saldo_credito
+   * y despachando el siguiente turno exclusivo de 15 minutos en la Lista de Espera si corresponde (RF-20 / RN-20).
    */
-  async cancelarCompra(compraId: string, usuarioId: string): Promise<{ exito: boolean; mensaje: string; nuevoSaldo?: number }> {
+  async cancelarCompra(
+    compraId: string,
+    usuarioId: string,
+    metaFuncion?: {
+      funcionId?: string;
+      peliculaTitulo?: string;
+      salaNombre?: string;
+      horario?: string;
+      butacas?: string[];
+    }
+  ): Promise<{ exito: boolean; mensaje: string; nuevoSaldo?: number; turnoListaEsperaAsignado?: boolean }> {
     try {
       // 1. Obtener datos de la compra
       const { data: compra, error: errCompra } = await this.supabaseService.clientInstance
@@ -1128,10 +1141,39 @@ export class CompraRepository {
         }
       }
 
+      // 6. RF-20 / RN-20.3 / RN-20.4: Si existen clientes en Lista de Espera para la función,
+      // retener el cupo liberado y notificar al primero de la cola con ventana exclusiva de 15 minutos.
+      let turnoListaEsperaAsignado = false;
+      const funcionIdLiberada =
+        metaFuncion?.funcionId ||
+        (entradas && entradas.length > 0 ? entradas.find((e: any) => e.funcion_id)?.funcion_id : null) ||
+        compra.funcion_id ||
+        null;
+
+      const codigosLiberados: string[] =
+        metaFuncion?.butacas && metaFuncion.butacas.length > 0
+          ? metaFuncion.butacas
+          : (entradas || []).map((e: any) => String(e.codigo_butaca || '')).filter(Boolean);
+
+      if (funcionIdLiberada) {
+        try {
+          const notificado = await this.listaEsperaRepo.despacharSiguienteEnFila(funcionIdLiberada, {
+            peliculaTitulo: metaFuncion?.peliculaTitulo,
+            salaNombre: metaFuncion?.salaNombre,
+            horario: metaFuncion?.horario,
+            butacasLiberadas: codigosLiberados,
+          });
+          turnoListaEsperaAsignado = Boolean(notificado);
+        } catch (eEspera) {
+          console.warn('CompraRepository: Error al despachar turno de lista de espera:', eEspera);
+        }
+      }
+
       return {
         exito: true,
         mensaje: `¡Compra cancelada con éxito! Se reintegraron $${montoReintegro.toLocaleString('es-AR')} ARS a tu Billetera Virtual y se liberaron las butacas.`,
         nuevoSaldo,
+        turnoListaEsperaAsignado,
       };
     } catch (e: any) {
       console.error('CompraRepository: Excepción al cancelar compra:', e);

@@ -356,6 +356,7 @@
               <th>Formato</th>
               <th>Idioma</th>
               <th>Precio ARS</th>
+              <th>Lista de Espera</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -375,6 +376,15 @@
                   </span>
                 }
               </td>
+              <td>
+                @if (obtenerCantidadEnEspera(fn.id) > 0) {
+                  <span class="badge-espera-demanda" title="Demanda insatisfecha en Lista de Espera (RN-20.6)">
+                    👥 {{ obtenerCantidadEnEspera(fn.id) }} en espera
+                  </span>
+                } @else {
+                  <span class="badge-espera-cero">0 en espera</span>
+                }
+              </td>
               <td class="col-actions">
                 <button class="btn-tb-cancel-tech" (click)="abrirModalCancelarTecnica(fn)" title="Cancelar función por incidencia técnica con reembolso 100% (RF-21 / RN-21)">
                   ⚠️ Incidencia Técnica
@@ -386,7 +396,7 @@
             </tr>
             } @empty {
             <tr>
-              <td colspan="7" class="empty-table-msg">No hay funciones programadas activas.</td>
+              <td colspan="8" class="empty-table-msg">No hay funciones programadas activas.</td>
             </tr>
             }
           </tbody>

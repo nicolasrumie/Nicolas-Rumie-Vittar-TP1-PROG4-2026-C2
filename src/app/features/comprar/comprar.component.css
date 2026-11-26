@@ -585,3 +585,208 @@
   }
 }
 
+/* ========================================================================= */
+/* RF-20 / RN-20: LISTA DE ESPERA Y CUENTA REGRESIVA DE 15 MINUTOS           */
+/* ========================================================================= */
+.espera-turno-activo-banner {
+  margin-top: 0.9rem;
+  padding: 0.9rem 1.2rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(245, 197, 24, 0.14));
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  border-left: 4px solid #10b981;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.espera-turno-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 620px;
+}
+
+.espera-badge-live {
+  display: inline-block;
+  width: fit-content;
+  background: #10b981;
+  color: #052e16;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+}
+
+.espera-turno-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #ecfdf5;
+}
+
+.espera-countdown-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(245, 197, 24, 0.5);
+  border-radius: 8px;
+  padding: 0.5rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.countdown-caption {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.countdown-digits {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--color-gold, #f5c518);
+}
+
+.aforo-agotado-banner {
+  margin-top: 0.9rem;
+  padding: 0.9rem 1.2rem;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-left: 4px solid #ef4444;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.aforo-agotado-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 640px;
+}
+
+.aforo-agotado-info p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #fecaca;
+  line-height: 1.4;
+}
+
+.aforo-agotado-badge {
+  display: inline-block;
+  width: fit-content;
+  background: rgba(239, 68, 68, 0.25);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.18rem 0.55rem;
+  border-radius: 4px;
+}
+
+.puesto-fila-pill {
+  background: rgba(245, 197, 24, 0.15);
+  border: 1px solid rgba(245, 197, 24, 0.45);
+  border-radius: 8px;
+  padding: 0.45rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.puesto-fila-pill span {
+  font-size: 0.7rem;
+  color: #fde68a;
+  text-transform: uppercase;
+}
+
+.puesto-fila-pill strong {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: var(--color-gold, #f5c518);
+}
+
+.mensaje-espera-toast {
+  margin-top: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.45);
+  color: #dbeafe;
+  font-size: 0.86rem;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.mensaje-espera-toast.toast-exito {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #a7f3d0;
+}
+
+.mensaje-espera-toast.toast-error {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fecaca;
+}
+
+.bar-modo-espera {
+  border-color: rgba(245, 197, 24, 0.45);
+}
+
+.espera-inscrito-text {
+  color: #fde68a;
+  font-size: 0.92rem;
+}
+
+.btn-lista-espera {
+  padding: 0.85rem 1.8rem;
+  background: linear-gradient(135deg, var(--color-gold, #f5c518), #eab308);
+  color: #0f172a;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  font-weight: 900;
+  font-size: 0.92rem;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(245, 197, 24, 0.3);
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.btn-lista-espera:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(245, 197, 24, 0.45);
+}
+
+.btn-lista-espera.inscrito,
+.btn-lista-espera:disabled {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+  cursor: default;
+  box-shadow: none;
+}
+
+.inline-timer-chip {
+  margin-left: 0.6rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(245, 197, 24, 0.18);
+  border: 1px solid rgba(245, 197, 24, 0.45);
+  color: var(--color-gold, #f5c518);
+  font-weight: 800;
+  font-size: 0.72rem;
+}
+
+

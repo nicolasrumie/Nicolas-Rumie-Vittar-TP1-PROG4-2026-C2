@@ -21,6 +21,22 @@
   <!-- ======================================================================= -->
   <app-header></app-header>
 
+  <!-- AVISO EN TIEMPO REAL DE TURNO ACTIVO EN LISTA DE ESPERA (RF-20 / RN-20.4) -->
+  @if (turnoEsperaActivo(); as turno) {
+    <div class="cartelera-espera-alert">
+      <div class="cartelera-espera-info">
+        <span class="espera-pill-tag">🎟️ TURNO EXCLUSIVO HABILITADO</span>
+        <span>
+          Se liberó una entrada para <strong>{{ turno.peliculaTitulo }}</strong> ({{ turno.salaNombre }}).
+          Tu turno expira en: <strong class="espera-timer-highlight">{{ tiempoTurnoCartelera() }} min</strong>
+        </span>
+      </div>
+      <button type="button" class="btn-usar-turno-cartelera" (click)="irAComprarTurnoEspera(turno.funcionId)">
+        Comprar Entrada Ahora →
+      </button>
+    </div>
+  }
+
   <!-- ======================================================================= -->
   <!-- 2. SECCIÓN HERO Y BANNER INSTITUCIONAL                                  -->
   <!-- ======================================================================= -->

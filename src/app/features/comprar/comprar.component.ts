@@ -17,6 +17,8 @@ import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { PeliculaService, PeliculaCompleta } from '../../core/services/pelicula.service';
 import { FuncionRepository, FuncionItem } from '../../core/repositories/funcion.repository';
+import { ListaEsperaRepository } from '../../core/repositories/lista-espera.repository';
+import { InscripcionListaEspera } from '../../core/models/lista-espera.model';
 import { AuthService } from '../../core/services/auth.service';
 import { CandyService } from '../../core/services/candy.service';
 import { CompraService } from '../../core/services/compra.service';
@@ -57,6 +59,7 @@ export class ComprarComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly peliculaService = inject(PeliculaService);
   private readonly funcionRepository = inject(FuncionRepository);
+  private readonly listaEsperaRepo = inject(ListaEsperaRepository);
   readonly authService = inject(AuthService);
   readonly candyService = inject(CandyService);
   readonly compraService = inject(CompraService);
@@ -81,6 +84,17 @@ export class ComprarComponent implements OnInit, OnDestroy {
   readonly butacasOcupadasDB = signal<Set<string>>(new Set());
   readonly asientosSeleccionadosCodigos = signal<Set<string>>(new Set());
 
+  // --- ESTADOS DE LISTA DE ESPERA Y RESERVA EXCLUSIVA 15 MIN (RF-20 / RN-20) ---
+  readonly miInscripcionEspera = signal<InscripcionListaEspera | null>(null);
+  readonly turnosNotificadosActivos = signal<InscripcionListaEspera[]>([]);
+  readonly butacasRetenidasOtrosUsuarios = signal<Set<string>>(new Set());
+  readonly totalEnEsperaFuncion = signal<number>(0);
+  readonly inscribiendoEspera = signal<boolean>(false);
+  readonly mensajeListaEspera = signal<{ tipo: 'exito' | 'error' | 'info'; texto: string } | null>(null);
+  readonly segundosRestantesTurno = signal<number>(0);
+  private timerEsperaRef: ReturnType<typeof setInterval> | null = null;
+  private tickSincronizacion = 0;
+
   // Mapa reactivo derivado puro: sincroniza en vivo estados 'libre', 'seleccionada', 'bloqueada_temporal' y 'ocupada'
   readonly filas = computed<FilaAsientos[]>(() => {
     const base = this.mapaBase();
@@ -90,9 +104,10 @@ export class ComprarComponent implements OnInit, OnDestroy {
     const seleccionadas = this.asientosSeleccionadosCodigos();
     const bloqueadasOtros = this.compraService.butacasBloqueadasPorOtros();
     const ocupadasRealtime = this.compraService.butacasOcupadasRealtime();
+    const retenidasTurnoOtros = this.butacasRetenidasOtrosUsuarios();
 
     const resolverEstado = (cod: string): EstadoButaca => {
-      if (ocupadasDB.has(cod) || ocupadasRealtime.has(cod)) {
+      if (ocupadasDB.has(cod) || ocupadasRealtime.has(cod) || retenidasTurnoOtros.has(cod)) {
         return 'ocupada';
       }
       if (seleccionadas.has(cod)) {
@@ -110,6 +125,59 @@ export class ComprarComponent implements OnInit, OnDestroy {
       bloqueCentral: fila.bloqueCentral.map((s) => ({ ...s, estado: resolverEstado(s.codigo) })),
       bloqueDerecho: fila.bloqueDerecho.map((s) => ({ ...s, estado: resolverEstado(s.codigo) })),
     }));
+  });
+
+  // Total de asientos físicos de la sala y disponibilidad efectiva (RN-20.1 / RN-20.4)
+  readonly totalButacasSala = computed(() => {
+    return this.filas().reduce(
+      (sum, f) => sum + f.bloqueIzquierdo.length + f.bloqueCentral.length + f.bloqueDerecho.length,
+      0
+    );
+  });
+
+  readonly butacasDisponiblesCount = computed(() => {
+    let libres = 0;
+    for (const fila of this.filas()) {
+      for (const s of [...fila.bloqueIzquierdo, ...fila.bloqueCentral, ...fila.bloqueDerecho]) {
+        if (s.estado === 'libre' || s.estado === 'seleccionada') {
+          libres++;
+        }
+      }
+    }
+    return libres;
+  });
+
+  readonly tieneTurnoExclusivoActivo = computed(() => {
+    return this.miInscripcionEspera()?.estado === 'notificado' && this.segundosRestantesTurno() > 0;
+  });
+
+  readonly tiempoRestanteTurnoTexto = computed(() => {
+    const s = Math.max(0, this.segundosRestantesTurno());
+    const min = String(Math.floor(s / 60)).padStart(2, '0');
+    const seg = String(s % 60).padStart(2, '0');
+    return `${min}:${seg}`;
+  });
+
+  readonly cuposRetenidosOtrosTurnos = computed(() => {
+    const usrId = this.authService.usuario()?.id;
+    return this.turnosNotificadosActivos()
+      .filter((t) => t.usuarioId !== usrId)
+      .reduce((acc, t) => acc + Math.max(1, t.butacasRetenidas?.length || 1), 0);
+  });
+
+  /**
+   * RN-20.1 y RN-20.4: La función opera en modo Lista de Espera cuando el aforo libre es 0
+   * o cuando las únicas butacas liberadas están retenidas por el turno exclusivo de 15 min de otro cliente.
+   */
+  readonly esModoListaEspera = computed(() => {
+    if (this.totalButacasSala() === 0) return false;
+    if (this.tieneTurnoExclusivoActivo() && this.butacasDisponiblesCount() > 0) {
+      return false;
+    }
+    return (
+      this.butacasDisponiblesCount() === 0 ||
+      this.butacasDisponiblesCount() <= this.cuposRetenidosOtrosTurnos()
+    );
   });
 
   // Asientos seleccionados reactivos
@@ -169,11 +237,18 @@ export class ComprarComponent implements OnInit, OnDestroy {
     }
 
     await this.cargarDatosFuncion();
+    await this.sincronizarListaEspera();
+    this.iniciarTemporizadorEspera();
     // Conectar al canal Realtime de Supabase (Presence + Broadcast + DB Changes)
     await this.compraService.conectarRealtimeSala(this.funcionId() || 'fn-demo');
   }
 
   ngOnDestroy(): void {
+    if (this.timerEsperaRef) {
+      clearInterval(this.timerEsperaRef);
+      this.timerEsperaRef = null;
+    }
+
     if (typeof window !== 'undefined') {
       window.removeEventListener('beforeunload', this.onBeforeUnload);
     }
@@ -397,6 +472,7 @@ export class ComprarComponent implements OnInit, OnDestroy {
    * Conmuta la selección de una butaca en la grilla.
    */
   toggleButaca(seat: SeatItem): void {
+    if (this.esModoListaEspera()) return;
     if (seat.estado === 'ocupada' || seat.estado === 'bloqueada_temporal') return;
 
     // Al interactuar con la grilla, limpiar avisos de error previos
@@ -485,6 +561,101 @@ export class ComprarComponent implements OnInit, OnDestroy {
     this.asientosSeleccionadosCodigos.set(new Set());
     await this.compraService.liberarSeleccionYDesconectar();
     this.router.navigate(['/cartelera']);
+  }
+
+  // =========================================================================
+  // RF-20 / RN-20: MÉTODOS DE LISTA DE ESPERA Y CUENTA REGRESIVA DE 15 MIN
+  // =========================================================================
+
+  async sincronizarListaEspera(): Promise<void> {
+    const fnId = this.funcionId() || this.funcion()?.id || 'fn-demo';
+    const usrId = this.authService.usuario()?.id || null;
+
+    const estado = await this.listaEsperaRepo.obtenerEstadoFuncion(fnId, usrId);
+    this.miInscripcionEspera.set(estado.miInscripcion);
+    this.turnosNotificadosActivos.set(estado.turnosNotificadosActivos);
+    this.totalEnEsperaFuncion.set(estado.totalEnEspera);
+    this.butacasRetenidasOtrosUsuarios.set(new Set(estado.butacasRetenidasOtrosUsuarios));
+
+    this.actualizarSegundosTurno();
+  }
+
+  private actualizarSegundosTurno(): void {
+    const insc = this.miInscripcionEspera();
+    if (insc?.estado === 'notificado' && insc.expiraEn) {
+      const diffSeg = Math.max(0, Math.floor((new Date(insc.expiraEn).getTime() - Date.now()) / 1000));
+      this.segundosRestantesTurno.set(diffSeg);
+    } else {
+      this.segundosRestantesTurno.set(0);
+    }
+  }
+
+  private iniciarTemporizadorEspera(): void {
+    if (this.timerEsperaRef) {
+      clearInterval(this.timerEsperaRef);
+    }
+
+    this.timerEsperaRef = setInterval(async () => {
+      const insc = this.miInscripcionEspera();
+      if (insc?.estado === 'notificado' && insc.expiraEn) {
+        const diffSeg = Math.floor((new Date(insc.expiraEn).getTime() - Date.now()) / 1000);
+        if (diffSeg <= 0) {
+          this.segundosRestantesTurno.set(0);
+          this.asientosSeleccionadosCodigos.set(new Set());
+          this.mensajeListaEspera.set({
+            tipo: 'error',
+            texto: '⏰ Tu ventana exclusiva de 15 minutos ha expirado. El turno pasó automáticamente al siguiente usuario en la fila (RN-20.4).',
+          });
+          await this.sincronizarListaEspera();
+          return;
+        }
+        this.segundosRestantesTurno.set(diffSeg);
+      }
+
+      this.tickSincronizacion++;
+      if (this.tickSincronizacion >= 8) {
+        this.tickSincronizacion = 0;
+        await this.sincronizarListaEspera();
+      }
+    }, 1000);
+  }
+
+  async anotarseEnListaEspera(): Promise<void> {
+    if (!this.authService.estaAutenticado() || !this.authService.usuario()) {
+      const fnId = this.funcionId() || this.funcion()?.id || 'fn-demo';
+      this.router.navigate(['/login'], { queryParams: { returnUrl: `/comprar/${fnId}` } });
+      return;
+    }
+
+    const usr = this.authService.usuario()!;
+    const fn = this.funcion();
+    const peli = this.pelicula();
+    const fnId = this.funcionId() || fn?.id || 'fn-demo';
+
+    this.inscribiendoEspera.set(true);
+    this.mensajeListaEspera.set(null);
+
+    try {
+      const res = await this.listaEsperaRepo.inscribirse({
+        funcionId: fnId,
+        usuarioId: usr.id,
+        usuarioNombre: `${usr.nombre || ''} ${usr.apellido || ''}`.trim() || usr.email,
+        usuarioEmail: usr.email,
+        peliculaTitulo: peli?.titulo || fn?.peliculaTitulo || 'Función Lúmina Cine',
+        salaNombre: fn?.salaNombre || 'Sala Lúmina',
+        fechaHoraFuncion: fn?.fechaHora || '',
+        formatoFuncion: fn?.formato || '2D',
+      });
+
+      this.mensajeListaEspera.set({
+        tipo: res.exito ? 'exito' : 'info',
+        texto: res.mensaje,
+      });
+
+      await this.sincronizarListaEspera();
+    } finally {
+      this.inscribiendoEspera.set(false);
+    }
   }
 }
 

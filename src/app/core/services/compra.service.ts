@@ -20,6 +20,7 @@ import { FuncionRepository, FuncionItem } from '../repositories/funcion.reposito
 import { CuponRepository, CuponBeneficio } from '../repositories/cupon.repository';
 import { UsuarioRepository } from '../repositories/usuario.repository';
 import { CreditoInvitadoRepository } from '../repositories/credito-invitado.repository';
+import { ListaEsperaRepository } from '../repositories/lista-espera.repository';
 import { PeliculaService, PeliculaCompleta } from './pelicula.service';
 import { AuthService } from './auth.service';
 import { CandyService } from './candy.service';
@@ -67,6 +68,7 @@ export class CompraService {
   private readonly cuponRepository = inject(CuponRepository);
   private readonly usuarioRepository = inject(UsuarioRepository);
   private readonly creditoInvitadoRepo = inject(CreditoInvitadoRepository);
+  private readonly listaEsperaRepo = inject(ListaEsperaRepository);
   private readonly peliculaService = inject(PeliculaService);
   private readonly authService = inject(AuthService);
   private readonly candyService = inject(CandyService);
@@ -104,10 +106,14 @@ export class CompraService {
           const key = window.localStorage.key(i);
           if (
             key &&
-            (key.startsWith('lumina_') ||
-              key.includes('reserva') ||
-              key.includes('butaca') ||
-              key.includes('orden'))
+            !key.endsWith('_db') &&
+            !key.endsWith('_local') &&
+            !key.endsWith('_canceladas') &&
+            !key.startsWith('lumina_user_rol_admin_') &&
+            (key.startsWith('lumina_mock_') ||
+              key.includes('reserva_temp') ||
+              key.includes('butaca_temp') ||
+              key.includes('orden_temp'))
           ) {
             keysAEliminar.push(key);
           }
@@ -595,6 +601,15 @@ export class CompraService {
 
           // 3. Actualizar la sesión reactiva del usuario logueado
           this.authService.actualizarPuntosUsuarioLocal(nuevosPuntos);
+
+          // 4. RN-20.4: Si el usuario tenía turno activo o inscripción en Lista de Espera, marcar como 'comprado'
+          if (fn?.id) {
+            try {
+              await this.listaEsperaRepo.marcarComoComprado(fn.id, usuario.id);
+            } catch (eEsp) {
+              console.warn('CompraService: Error al actualizar estado en lista de espera:', eEsp);
+            }
+          }
         }
 
         // Generar Resumen de Compra Exitosa

@@ -91,6 +91,15 @@
       >
         💡 Proponer Película (RF-18)
       </button>
+      <button 
+        type="button" 
+        class="tab-btn" 
+        [class.active]="pestanaPerfil() === 'espera'" 
+        (click)="pestanaPerfil.set('espera'); cargarListasEspera()"
+      >
+        📋 Mis Listas de Espera
+        <span *ngIf="conteoListasEsperaActivas() > 0">({{ conteoListasEsperaActivas() }})</span>
+      </button>
     </div>
 
     <!-- Sección de Mis Compras y Entradas Digitales (Tickets QR) -->
@@ -589,6 +598,118 @@
             <div class="aprobada-box" *ngIf="item.estado === 'aprobada'">
               <span>✨ ¡Propuesta aceptada! La película ingresó al proceso de programación de sala.</span>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- SECCIÓN MIS LISTAS DE ESPERA Y TURNOS EXCLUSIVOS 15 MIN (RF-20 / RN-20) -->
+    <!-- ======================================================================= -->
+    <section class="espera-perfil-section" *ngIf="pestanaPerfil() === 'espera'">
+      <div class="section-title-group">
+        <div class="title-with-badge">
+          <h3>📋 Mis Listas de Espera</h3>
+          <span class="badge-count" *ngIf="conteoListasEsperaActivas() > 0">{{ conteoListasEsperaActivas() }}</span>
+        </div>
+        <p>
+          Seguimiento en tiempo real de funciones agotadas a las que te suscribiste por orden de llegada (FIFO).
+          Cuando se libere una butaca, dispondrás de <strong>15 minutos exclusivos</strong> para completar tu compra.
+        </p>
+      </div>
+
+      <div *ngIf="cargandoListasEspera() && listasEsperaUsuario().length === 0" class="loading-state">
+        Consultando tus suscripciones en listas de espera...
+      </div>
+
+      <div *ngIf="!cargandoListasEspera() && listasEsperaUsuario().length === 0" class="empty-compras-box">
+        <span class="empty-icon">📋</span>
+        <h4>No estás anotado en ninguna lista de espera</h4>
+        <p>
+          Cuando encuentres una función con el 100% de sus localidades agotadas, podrás anotarte en la fila prioritaria y recibirás aviso inmediato ante cualquier cancelación.
+        </p>
+        <a routerLink="/cartelera" class="btn-ir-cartelera">Explorar Cartelera</a>
+      </div>
+
+      <div class="espera-cards-grid" *ngIf="listasEsperaUsuario().length > 0">
+        <div
+          class="espera-item-card"
+          *ngFor="let item of listasEsperaUsuario()"
+          [class.card-turno-notificado]="item.estado === 'notificado'"
+          [class.card-turno-inactivo]="item.estado === 'expirado' || item.estado === 'comprado'"
+        >
+          <div class="espera-card-top">
+            <div>
+              <span class="espera-format-pill">{{ item.formatoFuncion || '2D' }}</span>
+              <h4 class="espera-movie-title">{{ item.peliculaTitulo }}</h4>
+              <p class="espera-sub-meta">
+                {{ item.salaNombre }} •
+                {{ item.fechaHoraFuncion ? (item.fechaHoraFuncion | date:'dd/MM/yyyy HH:mm') + ' hs' : 'Función programada' }}
+              </p>
+            </div>
+
+            <span
+              class="badge-estado"
+              [class.badge-aprobada]="item.estado === 'notificado' || item.estado === 'comprado'"
+              [class.badge-pendiente]="item.estado === 'en_espera'"
+              [class.badge-rechazada]="item.estado === 'expirado'"
+            >
+              {{
+                item.estado === 'notificado'
+                  ? '⚡ TURNO ACTIVO'
+                  : item.estado === 'en_espera'
+                  ? '⏳ EN ESPERA'
+                  : item.estado === 'comprado'
+                  ? '✓ COMPRADO'
+                  : '✕ EXPIRADO'
+              }}
+            </span>
+          </div>
+
+          <!-- Estado: NOTIFICADO (Ventana exclusiva de 15 minutos - RN-20.4) -->
+          <div class="espera-timer-live-box" *ngIf="item.estado === 'notificado'">
+            <div class="timer-live-text">
+              <span class="timer-live-label">⏰ Reserva exclusiva habilitada:</span>
+              <strong class="timer-live-digits">Tu turno expira en: {{ obtenerCuentaRegresivaItem(item) }} min</strong>
+            </div>
+            <div class="espera-card-actions">
+              <a [routerLink]="['/comprar', item.funcionId]" class="btn-comprar-turno">
+                🎟️ Comprar Entrada Ahora →
+              </a>
+              <button
+                type="button"
+                class="btn-baja-espera"
+                [disabled]="procesandoBajaEsperaId() === item.id"
+                (click)="onSalirListaEspera(item)"
+              >
+                Ceder Turno
+              </button>
+            </div>
+          </div>
+
+          <!-- Estado: EN ESPERA (Posición FIFO - RN-20.2 / RN-20.5) -->
+          <div class="espera-puesto-box" *ngIf="item.estado === 'en_espera'">
+            <div class="puesto-info">
+              <span class="puesto-label">Tu puesto actual en la fila FIFO:</span>
+              <strong class="puesto-number">Posición N.º {{ item.puestoActual }}</strong>
+            </div>
+            <button
+              type="button"
+              class="btn-baja-espera"
+              [disabled]="procesandoBajaEsperaId() === item.id"
+              (click)="onSalirListaEspera(item)"
+            >
+              {{ procesandoBajaEsperaId() === item.id ? 'Procesando...' : '✕ Salir de la Fila' }}
+            </button>
+          </div>
+
+          <!-- Estados históricos: COMPRADO / EXPIRADO -->
+          <div class="espera-historical-note" *ngIf="item.estado === 'comprado'">
+            <span>✓ ¡Aprovechaste tu turno prioritario y adquiriste tu entrada con éxito!</span>
+          </div>
+
+          <div class="espera-historical-note expired-note" *ngIf="item.estado === 'expirado'">
+            <span>El plazo exclusivo de 15 minutos finalizó sin compra y el turno se cedió al siguiente usuario.</span>
           </div>
         </div>
       </div>

@@ -21,6 +21,7 @@ import { FuncionRepository, FuncionItem, Sala } from '../../core/repositories/fu
 import { CompraRepository, MetricasGestionDto } from '../../core/repositories/compra.repository';
 import { PropuestaRepository } from '../../core/repositories/propuesta.repository';
 import { PropuestaPelicula } from '../../core/models/propuesta.model';
+import { ListaEsperaRepository } from '../../core/repositories/lista-espera.repository';
 import { RolAdminRepository } from '../../core/repositories/rol-admin.repository';
 import {
   RolAdministrativo,
@@ -66,6 +67,7 @@ export class AdminComponent implements OnInit {
   private readonly funcionRepository = inject(FuncionRepository);
   private readonly compraRepository = inject(CompraRepository);
   private readonly propuestaRepository = inject(PropuestaRepository);
+  private readonly listaEsperaRepository = inject(ListaEsperaRepository);
   private readonly notificacionService = inject(NotificacionService);
   private readonly rolAdminRepository = inject(RolAdminRepository);
   private readonly route = inject(ActivatedRoute);
@@ -182,6 +184,7 @@ export class AdminComponent implements OnInit {
   salas = signal<Sala[]>([]);
   funciones = signal<FuncionItem[]>([]);
   cargandoFunciones = signal<boolean>(false);
+  conteoEsperaFunciones = signal<Record<string, number>>({});
   readonly modalCancelarFuncionAbierto = signal<boolean>(false);
   readonly funcionACancelar = signal<FuncionItem | null>(null);
   readonly motivoCancelacionTecnica = signal<string>('Inconvenientes técnicos en sala de proyección');
@@ -407,10 +410,14 @@ export class AdminComponent implements OnInit {
 
   async cargarDatosProgramacion(): Promise<void> {
     this.cargandoFunciones.set(true);
-    const salasData = await this.funcionRepository.obtenerSalas();
-    const funcionesData = await this.funcionRepository.obtenerFunciones();
+    const [salasData, funcionesData, esperaMap] = await Promise.all([
+      this.funcionRepository.obtenerSalas(),
+      this.funcionRepository.obtenerFunciones(),
+      this.listaEsperaRepository.obtenerConteoPorFunciones(),
+    ]);
     this.salas.set(salasData);
     this.funciones.set(funcionesData);
+    this.conteoEsperaFunciones.set(esperaMap);
 
     if (salasData.length > 0 && !this.funcionForm().salaId) {
       this.funcionForm.update((f) => ({ ...f, salaId: salasData[0].id }));
@@ -420,6 +427,13 @@ export class AdminComponent implements OnInit {
       this.funcionForm.update((f) => ({ ...f, peliculaId: pelis[0].id }));
     }
     this.cargandoFunciones.set(false);
+  }
+
+  /**
+   * RN-20.6: Retorna la cantidad de clientes actualmente en Lista de Espera para una función.
+   */
+  obtenerCantidadEnEspera(funcionId: string): number {
+    return this.conteoEsperaFunciones()[funcionId] || 0;
   }
 
   ajustarPestanaPermitida(): void {
@@ -455,7 +469,9 @@ export class AdminComponent implements OnInit {
     }
     this.tabActiva.set(tab);
     this.notificacion.set(null);
-    if (tab === 'reportes') {
+    if (tab === 'funciones') {
+      this.cargarDatosProgramacion();
+    } else if (tab === 'reportes') {
       this.cargarReportes();
     } else if (tab === 'propuestas') {
       this.cargarPropuestas();
