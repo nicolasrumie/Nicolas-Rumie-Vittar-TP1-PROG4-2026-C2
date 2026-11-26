@@ -623,7 +623,7 @@ export class ComprarComponent implements OnInit, OnDestroy {
   async anotarseEnListaEspera(): Promise<void> {
     if (!this.authService.estaAutenticado() || !this.authService.usuario()) {
       const fnId = this.funcionId() || this.funcion()?.id || 'fn-demo';
-      this.router.navigate(['/login'], { queryParams: { returnUrl: `/comprar/${fnId}` } });
+      this.router.navigate(['/auth/login'], { queryParams: { returnUrl: `/comprar/${fnId}` } });
       return;
     }
 

@@ -293,7 +293,7 @@ export class CarteleraComponent implements OnInit, OnDestroy {
     if (this.authService.estaAutenticado()) {
       this.router.navigate(['/perfil'], { queryParams: { tab: 'propuestas' } });
     } else {
-      this.router.navigate(['/login'], { queryParams: { returnUrl: '/perfil?tab=propuestas' } });
+      this.router.navigate(['/auth/login'], { queryParams: { returnUrl: '/perfil?tab=propuestas' } });
     }
   }
 
