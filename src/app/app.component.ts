@@ -16,8 +16,9 @@
  * 3. Angular Signals: Utiliza la función reactiva `signal()` para propiedades de estado.
  */
 
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { AuthService } from './core/services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -27,6 +28,12 @@ import { RouterOutlet } from '@angular/router';
   styleUrl: './app.component.css',
 })
 export class App implements OnInit {
+  /**
+   * Inyección temprana de AuthService en la raíz para procesar tokens OAuth (#access_token / ?code)
+   * antes de que el Router ejecute redirecciones iniciales.
+   */
+  private readonly authService = inject(AuthService);
+
   /**
    * Título institucional de la aplicación administrado reactivamente mediante Signals.
    */

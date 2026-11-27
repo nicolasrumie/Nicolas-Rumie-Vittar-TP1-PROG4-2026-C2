@@ -51,8 +51,137 @@ export class AuthService {
     return this.usuario() !== null && this.rol() !== 'invitado';
   });
 
+  /**
+   * Mensaje de error proveniente de retorno OAuth (ej. email privado en GitHub o URL no autorizada).
+   */
+  readonly oauthErrorMensaje = signal<string | null>(null);
+
   constructor() {
-    this.inicializarSesion();
+    this.procesarRetornoUrlOAuth();
+
+    // IMPORTANTE: No usar async/await directo dentro de onAuthStateChange para evitar deadlock
+    // con navigator.locks interno de @supabase/supabase-js v2.
+    this.supabaseService.clientInstance.auth.onAuthStateChange((event, session) => {
+      if (
+        (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') &&
+        session?.user
+      ) {
+        // 1. Asignación optimista inmediata para que la UI refleje sesión iniciada en 0ms
+        if (!this.usuario() || this.usuario()?.id !== session.user.id) {
+          this.usuario.set(this.construirPerfilTemporalOAuth(session.user));
+        }
+        // 2. Diferir consultas a PostgreSQL fuera del lock de Auth
+        setTimeout(() => {
+          void this.hidratarUsuarioDesdeSesion(session.user);
+        }, 0);
+      } else if (event === 'SIGNED_OUT') {
+        this.usuario.set(null);
+      }
+    });
+
+    void this.inicializarSesion();
+  }
+
+  /**
+   * Inspecciona si el retorno desde OAuth trajo un error en query/hash o tokens implícitos.
+   */
+  private procesarRetornoUrlOAuth(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashRaw = window.location.hash.startsWith('#')
+        ? window.location.hash.substring(1)
+        : window.location.hash;
+      const hashParams = new URLSearchParams(hashRaw);
+
+      const errorDesc =
+        searchParams.get('error_description') || hashParams.get('error_description');
+
+      if (errorDesc) {
+        const decodificado = decodeURIComponent(errorDesc.replace(/\+/g, ' '));
+        console.error('AuthService: Error retornado por proveedor OAuth:', decodificado);
+        const mensajeClaro = decodificado.toLowerCase().includes('email')
+          ? 'GitHub ocultó tu correo electrónico. En Supabase ➔ Authentication ➔ Providers ➔ GitHub activá el switch "Allow users without an email" y guardá.'
+          : `No se pudo completar el inicio con proveedor externo: ${decodificado}`;
+
+        this.oauthErrorMensaje.set(mensajeClaro);
+        setTimeout(() => {
+          this.router.navigate(['/auth/login']);
+        }, 50);
+        return;
+      }
+
+      // Si los tokens vinieron en el hash (#access_token=...) asegurar setSession explícito
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      if (accessToken && refreshToken) {
+        setTimeout(() => {
+          void this.supabaseService.clientInstance.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+        }, 0);
+      }
+    } catch (e) {
+      console.warn('AuthService: Aviso inspeccionando URL OAuth:', e);
+    }
+  }
+
+  private construirPerfilTemporalOAuth(authUser: any): UserProfile {
+    const meta = authUser.user_metadata || {};
+    const provider = authUser.app_metadata?.['provider'] || '';
+    const emailEfectivo: string =
+      authUser.email ||
+      meta['email'] ||
+      `${meta['user_name'] || meta['preferred_username'] || authUser.id.slice(0, 8)}@github.lumina.local`;
+    const fullName = String(meta['full_name'] || meta['name'] || '').trim();
+    const partes = fullName ? fullName.split(/\s+/) : [];
+    const nombre =
+      meta['given_name'] || partes[0] || meta['user_name'] || meta['preferred_username'] || 'Usuario';
+    const apellido =
+      meta['family_name'] ||
+      (partes.length > 1 ? partes.slice(1).join(' ') : provider === 'github' ? 'GitHub' : 'Lumina');
+    const ahoraIso = new Date().toISOString();
+
+    const override = this.rolAdminRepository.obtenerAsignacionOverride(authUser.id, emailEfectivo);
+    const rolInicial: UserRole = (override?.rolGeneral as UserRole) || 'cliente';
+    const rolAdminInicial = rolInicial === 'admin' ? override?.rolAdminId || 'rol-superadmin-fijo' : null;
+    this.rolAdminRepository.registrarEnDirectorioLocal({
+      id: authUser.id,
+      email: emailEfectivo,
+      nombre,
+      apellido,
+      rol: rolInicial,
+    });
+
+    return {
+      id: authUser.id,
+      email: emailEfectivo,
+      nombre,
+      apellido,
+      rol: rolInicial,
+      rolAdminId: rolAdminInicial,
+      permisosAdmin:
+        rolInicial === 'admin'
+          ? [
+              'modulo_peliculas',
+              'modulo_candy',
+              'modulo_funciones',
+              'modulo_reportes',
+              'modulo_propuestas',
+              'modulo_roles',
+            ]
+          : [],
+      puntosFidelidad: 0,
+      saldoCredito: 0,
+      saldoBilletera: 0,
+      fechaNacimiento: '2000-01-01',
+      grupoSanguineo: '0+',
+      colorOjos: 'Marrón',
+      diasVacacionesAnuales: 14,
+      createdAt: ahoraIso,
+      updatedAt: ahoraIso,
+    };
   }
 
   /**
@@ -63,44 +192,87 @@ export class AuthService {
       const { data: { session } } = await this.supabaseService.clientInstance.auth.getSession();
 
       if (session?.user) {
-        if (session.user.user_metadata && session.user.email) {
-          const m = session.user.user_metadata;
-          this.usuarioRepository.guardarMetadatosLocales(session.user.email, {
-            fechaNacimiento: m['fechaNacimiento'],
-            grupoSanguineo: m['grupoSanguineo'],
-            colorOjos: m['colorOjos'],
-            diasVacacionesAnuales: m['diasVacacionesAnuales'],
-          });
+        if (!this.usuario()) {
+          this.usuario.set(this.construirPerfilTemporalOAuth(session.user));
         }
-        let perfil = await this.usuarioRepository.obtenerPorId(session.user.id);
-        if (!perfil && session.user.email) {
-          perfil = await this.usuarioRepository.obtenerPorEmail(session.user.email);
-        }
-        if (!perfil && session.user.email) {
-          // Autoprovisión automática de perfil para usuarios federados con Google OAuth
-          const meta = session.user.user_metadata || {};
-          perfil = await this.usuarioRepository.crearPerfil({
-            email: session.user.email,
-            nombre: meta['given_name'] || meta['full_name'] || meta['name'] || 'Usuario',
-            apellido: meta['family_name'] || 'Google',
-            fechaNacimiento: meta['fechaNacimiento'] || '2000-01-01',
-            grupoSanguineo: (meta['grupoSanguineo'] as GrupoSanguineo) || '0+',
-            colorOjos: meta['colorOjos'] || 'Marrón',
-            diasVacacionesAnuales: Number(meta['diasVacacionesAnuales'] || 14),
-            authId: session.user.id,
-            rol: 'cliente',
-          });
-        }
-        if (perfil) {
-          perfil = await this.sincronizarPermisosRol(perfil);
-          this.usuario.set(perfil);
-          return;
-        }
+        await this.hidratarUsuarioDesdeSesion(session.user);
+        return;
       }
-      this.usuario.set(null);
     } catch (err) {
       console.error('AuthService: Error al inicializar la sesión con Supabase DB:', err);
-      this.usuario.set(null);
+    }
+  }
+
+  /**
+   * Hidrata o autoprovisiona el perfil del usuario autenticado (Email, Google OAuth o GitHub OAuth).
+   */
+  private async hidratarUsuarioDesdeSesion(authUser: any): Promise<void> {
+    const meta = authUser.user_metadata || {};
+    const provider = authUser.app_metadata?.['provider'] || '';
+    const emailEfectivo: string =
+      authUser.email ||
+      meta['email'] ||
+      `${meta['user_name'] || meta['preferred_username'] || authUser.id.slice(0, 8)}@github.lumina.local`;
+
+    if (authUser.user_metadata && emailEfectivo) {
+      this.usuarioRepository.guardarMetadatosLocales(emailEfectivo, {
+        fechaNacimiento: meta['fechaNacimiento'],
+        grupoSanguineo: meta['grupoSanguineo'],
+        colorOjos: meta['colorOjos'],
+        diasVacacionesAnuales: meta['diasVacacionesAnuales'],
+      });
+    }
+
+    let perfil = await this.usuarioRepository.obtenerPorId(authUser.id);
+    if (!perfil && emailEfectivo) {
+      perfil = await this.usuarioRepository.obtenerPorEmail(emailEfectivo);
+    }
+
+    if (!perfil && emailEfectivo) {
+      const fullName = String(meta['full_name'] || meta['name'] || '').trim();
+      const partesNombre = fullName ? fullName.split(/\s+/) : [];
+      const nombreDerivado =
+        meta['given_name'] || partesNombre[0] || meta['user_name'] || meta['preferred_username'] || 'Usuario';
+      const apellidoDerivado =
+        meta['family_name'] ||
+        (partesNombre.length > 1 ? partesNombre.slice(1).join(' ') : provider === 'github' ? 'GitHub' : 'Lumina');
+
+      perfil = await this.usuarioRepository.crearPerfil({
+        email: emailEfectivo,
+        nombre: nombreDerivado,
+        apellido: apellidoDerivado,
+        fechaNacimiento: meta['fechaNacimiento'] || '2000-01-01',
+        grupoSanguineo: (meta['grupoSanguineo'] as GrupoSanguineo) || '0+',
+        colorOjos: meta['colorOjos'] || 'Marrón',
+        diasVacacionesAnuales: Number(meta['diasVacacionesAnuales'] || 14),
+        authId: authUser.id,
+        rol: 'cliente',
+      });
+
+      if (!perfil) {
+        const ahoraIso = new Date().toISOString();
+        perfil = {
+          id: authUser.id,
+          email: emailEfectivo,
+          nombre: nombreDerivado,
+          apellido: apellidoDerivado,
+          rol: 'cliente',
+          puntosFidelidad: 0,
+          saldoCredito: 0,
+          saldoBilletera: 0,
+          fechaNacimiento: '2000-01-01',
+          grupoSanguineo: '0+',
+          colorOjos: 'Marrón',
+          diasVacacionesAnuales: 14,
+          createdAt: ahoraIso,
+          updatedAt: ahoraIso,
+        };
+      }
+    }
+
+    if (perfil) {
+      perfil = await this.sincronizarPermisosRol(perfil);
+      this.usuario.set(perfil);
     }
   }
 
@@ -190,11 +362,13 @@ export class AuthService {
    */
   async loginConGitHub(): Promise<{ exito: boolean; mensaje?: string }> {
     this.cargando.set(true);
+    this.oauthErrorMensaje.set(null);
     try {
-      const { data, error } = await this.supabaseService.clientInstance.auth.signInWithOAuth({
+      const { error } = await this.supabaseService.clientInstance.auth.signInWithOAuth({
         provider: 'github',
         options: {
           redirectTo: `${window.location.origin}/cartelera`,
+          scopes: 'read:user user:email',
         },
       });
 
@@ -426,15 +600,21 @@ export class AuthService {
   }
 
   /**
-   * Actualiza en caliente el rol administrativo y sus permisos en la sesión activa.
+   * Actualiza en caliente el rol general, rol administrativo y permisos en la sesión activa.
    */
-  actualizarRolAdminUsuario(rolAdminId: string | null, permisos: ModuloAdmin[]): void {
+  actualizarRolAdminUsuario(
+    rolAdminId: string | null,
+    permisos: ModuloAdmin[],
+    nuevoRolGeneral?: UserRole
+  ): void {
     this.usuario.update((prev) => {
       if (!prev) return null;
+      const rolFinal = nuevoRolGeneral || prev.rol;
       return {
         ...prev,
-        rolAdminId,
-        permisosAdmin: permisos,
+        rol: rolFinal,
+        rolAdminId: rolFinal === 'admin' ? rolAdminId : null,
+        permisosAdmin: rolFinal === 'admin' ? permisos : [],
       };
     });
   }

@@ -643,6 +643,21 @@ export class CompraRepository {
       const idParaActualizar = compraData?.id || compraIdReal || entradasData[0]?.compra_id;
       const estadoAlConsultar = String(compraData?.estado_qr || '').trim().toLowerCase();
 
+      if (
+        estadoAlConsultar === 'cancelada' ||
+        (idParaActualizar && this._comprasCanceladasLocal.has(idParaActualizar))
+      ) {
+        return {
+          valido: false,
+          estadoQr: 'cancelada',
+          mensaje: '⛔ ACCESO DENEGADO: Esta entrada pertenece a una compra cancelada y reembolsada.',
+          codigoQr,
+          compraId: idParaActualizar,
+          entradas: [],
+          cantidadEntradas: 0,
+        };
+      }
+
       // Es 'yaEstabaEscaneado' ÚNICAMENTE si en la base de datos ya está en 'escaneado' o si ya fue escaneado previamente en esta sesión
       const yaEstabaEscaneado = (estadoAlConsultar === 'escaneado') || (idParaActualizar ? this._comprasEscaneadasLocal.has(idParaActualizar) : false);
 

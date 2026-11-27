@@ -227,8 +227,37 @@ export class AdminComponent implements OnInit {
   });
   modalAsignarRolAbierto = signal<boolean>(false);
   usuarioSeleccionadoAsignar = signal<UsuarioConRolAdmin | null>(null);
-  rolSeleccionadoParaAsignar = signal<string>('');
+  rolBaseParaAsignar = signal<'cliente' | 'empleado' | 'admin'>('admin');
+  rolSeleccionadoParaAsignar = signal<string>('rol-superadmin-fijo');
+  busquedaUsuarioRbac = signal<string>('');
+  modalIncorporarUsuarioAbierto = signal<boolean>(false);
+  incorporarUsuarioForm = signal<{
+    email: string;
+    nombre: string;
+    apellido: string;
+    rolGeneral: 'cliente' | 'empleado' | 'admin';
+    rolAdminId: string;
+  }>({
+    email: '',
+    nombre: '',
+    apellido: '',
+    rolGeneral: 'admin',
+    rolAdminId: 'rol-encargado-candy',
+  });
   procesandoRol = signal<boolean>(false);
+
+  readonly usuariosRolesFiltrados = computed(() => {
+    const lista = this.usuariosRoles();
+    const q = this.busquedaUsuarioRbac().trim().toLowerCase();
+    if (!q) return lista;
+    return lista.filter(
+      (u) =>
+        (u.nombreCompleto || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.rolGeneral || '').toLowerCase().includes(q) ||
+        (u.rolAdminNombre || '').toLowerCase().includes(q)
+    );
+  });
 
   // COMPUTED PROPERTIES Y PAGINACIÓN PROGRESIVA (8 ÍTEMS POR LOTE)
   readonly limitePeliculasAbm = signal<number>(8);
@@ -1099,40 +1128,126 @@ export class AdminComponent implements OnInit {
 
   abrirModalAsignarRol(usuario: UsuarioConRolAdmin): void {
     this.usuarioSeleccionadoAsignar.set(usuario);
-    this.rolSeleccionadoParaAsignar.set(usuario.rolAdminId || '');
+    const rolBase = (usuario.rolGeneral === 'admin' || usuario.rolGeneral === 'empleado'
+      ? usuario.rolGeneral
+      : 'cliente') as 'cliente' | 'empleado' | 'admin';
+    this.rolBaseParaAsignar.set(rolBase);
+    const defaultRolAdmin =
+      usuario.rolAdminId ||
+      this.rolesAdmin().find((r) => r.activo)?.id ||
+      'rol-superadmin-fijo';
+    this.rolSeleccionadoParaAsignar.set(defaultRolAdmin);
     this.modalAsignarRolAbierto.set(true);
+  }
+
+  seleccionarRolBaseEnModal(rolBase: 'cliente' | 'empleado' | 'admin'): void {
+    this.rolBaseParaAsignar.set(rolBase);
+    if (rolBase === 'admin' && !this.rolSeleccionadoParaAsignar()) {
+      const primero = this.rolesAdmin().find((r) => r.activo)?.id || 'rol-superadmin-fijo';
+      this.rolSeleccionadoParaAsignar.set(primero);
+    }
+  }
+
+  onCambioSelectRolAdmin(rolId: string): void {
+    this.rolSeleccionadoParaAsignar.set(rolId);
+    if (rolId) {
+      this.rolBaseParaAsignar.set('admin');
+    }
   }
 
   cerrarModalAsignarRol(): void {
     this.modalAsignarRolAbierto.set(false);
     this.usuarioSeleccionadoAsignar.set(null);
-    this.rolSeleccionadoParaAsignar.set('');
   }
 
   async confirmarAsignacionRol(): Promise<void> {
     const usr = this.usuarioSeleccionadoAsignar();
     if (!usr) return;
 
-    const rolId = this.rolSeleccionadoParaAsignar() || null;
+    const rolGeneralElegido = this.rolBaseParaAsignar();
+    const rolId =
+      rolGeneralElegido === 'admin'
+        ? this.rolSeleccionadoParaAsignar() || 'rol-superadmin-fijo'
+        : null;
+
     this.procesandoRol.set(true);
     try {
-      const res = await this.rolAdminRepository.asignarRolAUsuario(usr.id, rolId);
+      const res = await this.rolAdminRepository.asignarRolAUsuario(usr.id, rolId, {
+        email: usr.email,
+        rolGeneral: rolGeneralElegido,
+      });
+
       if (res.exito) {
-        // Si el usuario modificado es el usuario activo actual, sincronizar permisos de su sesión
         const usuarioActivo = this.authService.usuario();
-        if (usuarioActivo && usuarioActivo.id === usr.id) {
-          const rolAsignado = this.rolesAdmin().find((r) => r.id === rolId);
-          await this.authService.actualizarRolAdminUsuario(
-            rolId,
-            rolAsignado ? rolAsignado.permisos : []
+        const esMismoUsuario =
+          usuarioActivo &&
+          (usuarioActivo.id === usr.id ||
+            usuarioActivo.email.trim().toLowerCase() === usr.email.trim().toLowerCase());
+
+        if (esMismoUsuario) {
+          const rolAsignado = this.rolesAdmin().find((r) => r.id === res.rolAdminIdAplicado);
+          this.authService.actualizarRolAdminUsuario(
+            res.rolAdminIdAplicado,
+            rolAsignado ? rolAsignado.permisos : [],
+            res.rolGeneralAplicado
           );
+          this.ajustarPestanaPermitida();
         }
 
-        this.mostrarNotificacion('exito', `Rol asignado correctamente a ${usr.nombreCompleto}.`);
+        this.mostrarNotificacion(
+          'exito',
+          `Permisos actualizados correctamente para ${usr.nombreCompleto}.`
+        );
         this.cerrarModalAsignarRol();
         await this.cargarDatosRoles();
       } else {
         this.mostrarNotificacion('error', res.mensaje || 'Error al asignar rol.');
+      }
+    } finally {
+      this.procesandoRol.set(false);
+    }
+  }
+
+  abrirModalIncorporarUsuario(): void {
+    const primerRol =
+      this.rolesAdmin().find((r) => !r.esSistema && r.activo)?.id || 'rol-superadmin-fijo';
+    this.incorporarUsuarioForm.set({
+      email: '',
+      nombre: '',
+      apellido: '',
+      rolGeneral: 'admin',
+      rolAdminId: primerRol,
+    });
+    this.modalIncorporarUsuarioAbierto.set(true);
+  }
+
+  cerrarModalIncorporarUsuario(): void {
+    this.modalIncorporarUsuarioAbierto.set(false);
+  }
+
+  async confirmarIncorporarUsuario(): Promise<void> {
+    const f = this.incorporarUsuarioForm();
+    if (!f.email.trim() || !f.email.includes('@')) {
+      this.mostrarNotificacion('error', 'Ingresá un correo electrónico válido.');
+      return;
+    }
+
+    this.procesandoRol.set(true);
+    try {
+      const res = await this.rolAdminRepository.incorporarYAsignarPorEmail({
+        email: f.email,
+        nombre: f.nombre,
+        apellido: f.apellido,
+        rolGeneral: f.rolGeneral,
+        rolAdminId: f.rolGeneral === 'admin' ? f.rolAdminId : null,
+      });
+
+      if (res.exito) {
+        this.mostrarNotificacion('exito', res.mensaje);
+        this.cerrarModalIncorporarUsuario();
+        await this.cargarDatosRoles();
+      } else {
+        this.mostrarNotificacion('error', res.mensaje);
       }
     } finally {
       this.procesandoRol.set(false);

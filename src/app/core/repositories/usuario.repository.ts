@@ -767,14 +767,52 @@ export class UsuarioRepository {
     const saldo = Number(item.saldo_credito ?? item.saldo_billetera ?? item.saldoBilletera ?? 0);
     const meta = this.obtenerMetadatosLocales(item.email);
 
+    let rolEfectivo = (item.rol ? String(item.rol).toLowerCase() : 'cliente') as UserRole;
     let rolAdminId = item.rol_admin_id || item.rolAdminId || null;
-    if (!rolAdminId && typeof window !== 'undefined' && window.localStorage && (item.id || item.auth_id)) {
-      const uId = item.id || item.auth_id;
-      rolAdminId = localStorage.getItem(`lumina_user_rol_admin_${uId}`) || null;
+    const uId = item.id || item.auth_id || 'usr-temp';
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        // 1. Verificar override de asignación RBAC (por ID o por Email)
+        const rawAsig = localStorage.getItem('lumina_rbac_asignaciones_db');
+        if (rawAsig) {
+          const mapaAsig = JSON.parse(rawAsig);
+          const ov =
+            mapaAsig[`id:${uId}`] ||
+            (item.email ? mapaAsig[`email:${String(item.email).trim().toLowerCase()}`] : null);
+          if (ov) {
+            rolEfectivo = ov.rolGeneral as UserRole;
+            rolAdminId = rolEfectivo === 'admin' ? ov.rolAdminId || 'rol-superadmin-fijo' : null;
+          }
+        } else if (!rolAdminId) {
+          rolAdminId = localStorage.getItem(`lumina_user_rol_admin_${uId}`) || null;
+        }
+
+        // 2. Registrar usuario en el directorio local para visibilidad inmediata en RBAC Admin
+        if (item.email) {
+          const dirKey = 'lumina_directorio_usuarios_db';
+          const dirRaw = localStorage.getItem(dirKey);
+          const dir: any[] = dirRaw ? JSON.parse(dirRaw) : [];
+          const emailNorm = String(item.email).trim().toLowerCase();
+          const idx = dir.findIndex(
+            (x) => x.id === uId || String(x.email || '').trim().toLowerCase() === emailNorm
+          );
+          const entry = {
+            id: uId,
+            email: item.email,
+            nombre: nombreFormateado,
+            apellido: apellidoFormateado,
+            rol: rolEfectivo,
+          };
+          if (idx >= 0) dir[idx] = entry;
+          else dir.push(entry);
+          localStorage.setItem(dirKey, JSON.stringify(dir));
+        }
+      } catch {}
     }
 
     return {
-      id: item.id || item.auth_id || 'usr-temp',
+      id: uId,
       email: item.email || '',
       nombre: nombreFormateado,
       apellido: apellidoFormateado,
@@ -782,7 +820,7 @@ export class UsuarioRepository {
       grupoSanguineo: item.grupo_sanguineo || meta?.grupoSanguineo || '',
       colorOjos: item.color_ojos || meta?.colorOjos || '',
       diasVacacionesAnuales: item.dias_vacaciones_anuales ?? meta?.diasVacacionesAnuales ?? 14,
-      rol: (item.rol ? String(item.rol).toLowerCase() : 'cliente') as UserRole,
+      rol: rolEfectivo,
       saldoCredito: saldo,
       saldoBilletera: saldo,
       puntosFidelidad: Number(item.puntos ?? item.puntos_fidelidad ?? item.puntosFidelidad ?? 0),

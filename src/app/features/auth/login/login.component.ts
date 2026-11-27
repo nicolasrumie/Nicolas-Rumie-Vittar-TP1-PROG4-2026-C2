@@ -31,6 +31,14 @@ export class LoginComponent {
   passwordInput = signal<string>('');
   errorMensaje = signal<string | null>(null);
 
+  constructor() {
+    const errOAuth = this.authService.oauthErrorMensaje();
+    if (errOAuth) {
+      this.errorMensaje.set(errOAuth);
+      this.authService.oauthErrorMensaje.set(null);
+    }
+  }
+
   /**
    * Procesa el intento de inicio de sesión con las credenciales ingresadas contra Supabase Auth.
    */
@@ -59,6 +67,17 @@ export class LoginComponent {
   async iniciarConGoogle(): Promise<void> {
     this.errorMensaje.set(null);
     const resultado = await this.authService.loginConGoogle();
+    if (!resultado.exito && resultado.mensaje) {
+      this.errorMensaje.set(resultado.mensaje);
+    }
+  }
+
+  /**
+   * Inicia sesión federada con GitHub OAuth vía Supabase (RF-01 Corregido).
+   */
+  async iniciarConGitHub(): Promise<void> {
+    this.errorMensaje.set(null);
+    const resultado = await this.authService.loginConGitHub();
     if (!resultado.exito && resultado.mensaje) {
       this.errorMensaje.set(resultado.mensaje);
     }

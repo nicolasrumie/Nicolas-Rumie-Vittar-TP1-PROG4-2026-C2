@@ -116,4 +116,15 @@ export class RegisterComponent {
       this.errorMensaje.set(resultado.mensaje);
     }
   }
+
+  /**
+   * Registro e inicio de sesión federado con GitHub OAuth vía Supabase (RF-01 Corregido).
+   */
+  async iniciarConGitHub(): Promise<void> {
+    this.errorMensaje.set(null);
+    const resultado = await this.authService.loginConGitHub();
+    if (!resultado.exito && resultado.mensaje) {
+      this.errorMensaje.set(resultado.mensaje);
+    }
+  }
 }
