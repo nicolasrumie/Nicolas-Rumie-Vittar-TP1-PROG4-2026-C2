@@ -181,8 +181,15 @@ export class RolAdminRepository {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     try {
       const raw = localStorage.getItem(DIRECTORIO_USUARIOS_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      const parsed: any[] = raw ? JSON.parse(raw) : [];
+      // Filtrar cualquier residuo de semillas mock previas
+      const filtrados = Array.isArray(parsed)
+        ? parsed.filter((x) => !String(x.id).startsWith('usr-') || !String(x.id).includes('-demo'))
+        : [];
+      if (filtrados.length !== (parsed ? parsed.length : 0)) {
+        localStorage.setItem(DIRECTORIO_USUARIOS_KEY, JSON.stringify(filtrados));
+      }
+      return filtrados;
     } catch {
       return [];
     }
@@ -559,39 +566,24 @@ export class RolAdminRepository {
 
     const consolidadosPorEmail = new Map<string, any>();
 
-    // 1. Semillas base por defecto (se pisan automáticamente si existen en Supabase DB)
-    const semillasBase = [
-      {
-        id: 'usr-admin-demo',
-        email: 'admin@lumina.com',
-        nombre: 'Nicolás',
-        apellido: 'Admin',
-        rol: 'admin',
-        rol_admin_id: 'rol-superadmin-fijo',
-      },
-      {
-        id: 'usr-empleado-demo',
-        email: 'empleado@lumina.com',
-        nombre: 'Carlos',
-        apellido: 'Empleado',
-        rol: 'empleado',
-        rol_admin_id: null,
-      },
-      {
-        id: 'usr-cliente-demo',
-        email: 'cliente@lumina.com',
-        nombre: 'Sofía',
-        apellido: 'Cliente',
-        rol: 'cliente',
-        rol_admin_id: null,
-      },
-    ];
+    // 1. Consulta real a Supabase 'perfiles' usando select('*') para listar usuarios reales de la base de datos
+    try {
+      const { data, error } = await this.supabaseService.clientInstance
+        .from('perfiles')
+        .select('*')
+        .order('nombre', { ascending: true });
 
-    for (const s of semillasBase) {
-      consolidadosPorEmail.set(s.email.toLowerCase(), s);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        for (const u of data) {
+          const emailKey = String(u.email || u.id).trim().toLowerCase();
+          consolidadosPorEmail.set(emailKey, u);
+        }
+      }
+    } catch (err) {
+      console.warn('RolAdminRepository: Aviso leyendo perfiles remotos:', err);
     }
 
-    // 2. Directorio local de usuarios autenticados o incorporados manualmente
+    // 2. Directorio local de usuarios autenticados
     for (const loc of this.leerDirectorioLocal()) {
       if (loc.email) {
         const k = loc.email.trim().toLowerCase();
@@ -627,23 +619,6 @@ export class RolAdminRepository {
         });
       }
     } catch {}
-
-    // 4. Consulta real a Supabase 'perfiles' usando select('*') para no fallar si falta rol_admin_id
-    try {
-      const { data, error } = await this.supabaseService.clientInstance
-        .from('perfiles')
-        .select('*')
-        .order('nombre', { ascending: true });
-
-      if (!error && Array.isArray(data) && data.length > 0) {
-        for (const u of data) {
-          const emailKey = String(u.email || u.id).trim().toLowerCase();
-          consolidadosPorEmail.set(emailKey, u);
-        }
-      }
-    } catch (err) {
-      console.warn('RolAdminRepository: Aviso leyendo perfiles remotos:', err);
-    }
 
     // 5. Mapear cada usuario resolviendo overrides RBAC y permisos efectivos
     const resultado: UsuarioConRolAdmin[] = Array.from(consolidadosPorEmail.values()).map((u: any) => {

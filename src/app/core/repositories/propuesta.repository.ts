@@ -4,8 +4,8 @@
  * ============================================================================
  *
  * Implementa el acceso a datos para RF-18 / RN-18 (Propuestas de la Comunidad).
- * Conecta con Supabase ('propuestas_peliculas') con resguardo automático en LocalStorage
- * para garantizar alta resiliencia y funcionamiento autónomo continuo.
+ * Conecta directamente con Supabase ('propuestas_peliculas') con resguardo en LocalStorage
+ * para resiliencia offline. Sin datos mock ni semillas hardcodeadas.
  */
 
 import { Injectable } from '@angular/core';
@@ -14,71 +14,25 @@ import { PropuestaPelicula, CrearPropuestaDto } from '../models/propuesta.model'
 
 const STORAGE_KEY = 'lumina_propuestas_db';
 
-const MOCK_PROPUESTAS_SEMILLA: PropuestaPelicula[] = [
-  {
-    id: 'prop-semilla-001',
-    usuarioId: 'usr-demo-1',
-    usuarioNombre: 'Carlos Mendez',
-    usuarioEmail: 'carlos.mendez@example.com',
-    titulo: 'Interstellar (Reestreno IMAX)',
-    sinopsis: 'Un grupo de científicos y astronautas viaja a través de un agujero de gusano en el espacio para encontrar un nuevo hogar para la humanidad.',
-    justificacion: 'Es una obra maestra que merece verse en pantalla gigante con el sistema de sonido del cine. Muchos fanáticos nos quedamos sin verla en su estreno original.',
-    estado: 'pendiente',
-    fechaCreacion: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: 'prop-semilla-002',
-    usuarioId: 'usr-demo-2',
-    usuarioNombre: 'Sofía Valenzuela',
-    usuarioEmail: 'sofia.v@example.com',
-    titulo: 'El Laberinto del Fauno',
-    sinopsis: 'En la España de 1944 de la posguerra, la joven Ofelia descubre un misterioso laberinto guiada por un fauno.',
-    justificacion: 'Un clásico de culto de Guillermo del Toro ideal para el ciclo de cine fantástico de trasnoche.',
-    estado: 'aprobada',
-    fechaCreacion: new Date(Date.now() - 86400000 * 5).toISOString(),
-    fechaResolucion: new Date(Date.now() - 86400000 * 3).toISOString(),
-  },
-  {
-    id: 'prop-semilla-003',
-    usuarioId: 'usr-demo-3',
-    usuarioNombre: 'Lucas Benitez',
-    usuarioEmail: 'lucas.b@example.com',
-    titulo: 'Pulp Fiction',
-    sinopsis: 'Historias entrelazadas de criminales, gángsters y un boxeador en Los Ángeles.',
-    justificacion: 'Excelente para una función especial retro con temática de los 90s.',
-    estado: 'rechazada',
-    motivoRechazo: 'Derechos de exhibición no disponibles para la temporada actual.',
-    fechaCreacion: new Date(Date.now() - 86400000 * 7).toISOString(),
-    fechaResolucion: new Date(Date.now() - 86400000 * 6).toISOString(),
-  },
-];
-
 @Injectable({
   providedIn: 'root',
 })
 export class PropuestaRepository {
-  constructor(private supabaseService: SupabaseService) {
-    this.inicializarStorageLocal();
-  }
-
-  private inicializarStorageLocal(): void {
-    try {
-      const actual = localStorage.getItem(STORAGE_KEY);
-      if (!actual) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(MOCK_PROPUESTAS_SEMILLA));
-      }
-    } catch {
-      // Ignorar entornos sin acceso a localStorage
-    }
-  }
+  constructor(private supabaseService: SupabaseService) {}
 
   private obtenerDelStorageLocal(): PropuestaPelicula[] {
     try {
       const data = localStorage.getItem(STORAGE_KEY);
-      if (!data) return [...MOCK_PROPUESTAS_SEMILLA];
-      return JSON.parse(data);
+      if (!data) return [];
+      const list: PropuestaPelicula[] = JSON.parse(data);
+      // Depurar cualquier residuo de semillas mock previas
+      const purgadas = list.filter((p) => !p.id.startsWith('prop-semilla-'));
+      if (purgadas.length !== list.length) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(purgadas));
+      }
+      return purgadas;
     } catch {
-      return [...MOCK_PROPUESTAS_SEMILLA];
+      return [];
     }
   }
 
@@ -92,6 +46,7 @@ export class PropuestaRepository {
 
   /**
    * Obtiene todas las propuestas registradas en el sistema (para el panel admin).
+   * Consulta directamente la tabla 'propuestas_peliculas' en Supabase.
    */
   async obtenerTodas(): Promise<PropuestaPelicula[]> {
     try {
@@ -100,18 +55,16 @@ export class PropuestaRepository {
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (error || !data || data.length === 0) {
-        return this.obtenerDelStorageLocal().sort(
-          (a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime()
-        );
+      if (!error && Array.isArray(data)) {
+        return data.map((item: any) => this.mapearDesdeSupabase(item));
       }
-
-      return data.map((item: any) => this.mapearDesdeSupabase(item));
-    } catch {
-      return this.obtenerDelStorageLocal().sort(
-        (a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime()
-      );
+    } catch (err) {
+      console.warn('PropuestaRepository: Error consultando Supabase, recurriendo a local:', err);
     }
+
+    return this.obtenerDelStorageLocal().sort(
+      (a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime()
+    );
   }
 
   /**
@@ -125,18 +78,16 @@ export class PropuestaRepository {
         .eq('usuario_id', usuarioId)
         .order('created_at', { ascending: false });
 
-      if (error || !data || data.length === 0) {
-        return this.obtenerDelStorageLocal()
-          .filter((p) => p.usuarioId === usuarioId)
-          .sort((a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime());
+      if (!error && Array.isArray(data)) {
+        return data.map((item: any) => this.mapearDesdeSupabase(item));
       }
-
-      return data.map((item: any) => this.mapearDesdeSupabase(item));
-    } catch {
-      return this.obtenerDelStorageLocal()
-        .filter((p) => p.usuarioId === usuarioId)
-        .sort((a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime());
+    } catch (err) {
+      console.warn('PropuestaRepository: Error consultando propuestas de usuario en Supabase:', err);
     }
+
+    return this.obtenerDelStorageLocal()
+      .filter((p) => p.usuarioId === usuarioId)
+      .sort((a, b) => new Date(b.fechaCreacion).getTime() - new Date(a.fechaCreacion).getTime());
   }
 
   /**
@@ -210,7 +161,7 @@ export class PropuestaRepository {
       console.warn('PropuestaRepository: Excepción Supabase, usando LocalStorage:', e);
     }
 
-    // Persistir siempre en LocalStorage para redundancia
+    // Persistir en LocalStorage para redundancia
     const locales = this.obtenerDelStorageLocal();
     locales.unshift(nuevaPropuesta);
     this.guardarEnStorageLocal(locales);
