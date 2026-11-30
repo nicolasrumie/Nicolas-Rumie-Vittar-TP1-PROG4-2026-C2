@@ -12,11 +12,25 @@ CREATE TABLE IF NOT EXISTS public.roles_administrativos (
     creado_en TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now())
 );
 
--- RLS permisivo para roles
+-- RLS seguro para roles_administrativos (R2.5)
 ALTER TABLE public.roles_administrativos ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Permitir lectura y mutacion publica de roles_administrativos" ON public.roles_administrativos;
-CREATE POLICY "Permitir lectura y mutacion publica de roles_administrativos"
-ON public.roles_administrativos FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Lectura de roles administrativos para usuarios autenticados" ON public.roles_administrativos;
+DROP POLICY IF EXISTS "Solo administradores pueden crear roles" ON public.roles_administrativos;
+DROP POLICY IF EXISTS "Solo administradores pueden modificar roles" ON public.roles_administrativos;
+DROP POLICY IF EXISTS "Solo administradores pueden eliminar roles" ON public.roles_administrativos;
+
+CREATE POLICY "Lectura de roles administrativos para usuarios autenticados"
+ON public.roles_administrativos FOR SELECT TO authenticated, anon USING (true);
+
+CREATE POLICY "Solo administradores pueden crear roles"
+ON public.roles_administrativos FOR INSERT TO authenticated WITH CHECK (public.es_admin());
+
+CREATE POLICY "Solo administradores pueden modificar roles"
+ON public.roles_administrativos FOR UPDATE TO authenticated USING (public.es_admin()) WITH CHECK (public.es_admin());
+
+CREATE POLICY "Solo administradores pueden eliminar roles"
+ON public.roles_administrativos FOR DELETE TO authenticated USING (public.es_admin());
 
 -- 2. COLUMNA EN PERFILES PARA ASIGNACIÓN DIRECTA (RN-19.2)
 ALTER TABLE public.perfiles

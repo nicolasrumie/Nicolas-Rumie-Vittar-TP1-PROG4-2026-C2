@@ -197,6 +197,19 @@ export class ListaEsperaRepository {
     this.evaluandoExpiraciones = true;
 
     try {
+      // 1. Invocar el procedimiento atómico en el servidor PostgreSQL (R3.3)
+      try {
+        const { data: rpcRes, error: rpcErr } = await this.supabaseService.clientInstance
+          .rpc('rotar_lista_espera_servidor', {
+            p_funcion_id: funcionIdFiltro || null,
+          });
+        if (!rpcErr && rpcRes?.resultado === 'exito') {
+          console.log('ListaEsperaRepository: Rotación atómica ejecutada en servidor PostgreSQL:', rpcRes);
+        }
+      } catch (errRpc) {
+        console.warn('ListaEsperaRepository: Error invocando rotar_lista_espera_servidor en DB:', errRpc);
+      }
+
       const lista = await this.obtenerTodasCombinadas(funcionIdFiltro);
       const ahoraMs = Date.now();
       const expirados = lista.filter(

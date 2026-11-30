@@ -52,16 +52,22 @@ BEGIN
         RAISE EXCEPTION 'La función con ID % no existe.', p_funcion_id;
     END IF;
 
-    -- 2. Iterar compras asociadas (registradas y anónimas) con bloqueo FOR UPDATE
+    -- 2. Iterar compras asociadas (registradas y anónimas) con bloqueo pesimista atómico (SIN DISTINCT)
     FOR r_compra IN
-        SELECT DISTINCT c.id AS compra_id, c.usuario_id, c.email_contacto, c.monto_total,
-                        COALESCE(c.puntos_canjeados, 0) AS puntos_canjeados,
-                        COALESCE(c.puntos_acumulados, 0) AS puntos_acumulados
+        SELECT c.id AS compra_id, 
+               c.usuario_id, 
+               c.email_contacto, 
+               c.monto_total,
+               COALESCE(c.puntos_canjeados, 0) AS puntos_canjeados,
+               COALESCE(c.puntos_acumulados, 0) AS puntos_acumulados
         FROM public.compras c
-        JOIN public.entradas e ON e.compra_id = c.id
-        WHERE e.funcion_id = p_funcion_id
-          AND c.estado_qr != 'cancelado'
-          AND c.estado_qr != 'cancelada'
+        WHERE c.id IN (
+            SELECT e.compra_id 
+            FROM public.entradas e 
+            WHERE e.funcion_id = p_funcion_id
+        )
+        AND c.estado_qr != 'cancelado'
+        AND c.estado_qr != 'cancelada'
         FOR UPDATE OF c
     LOOP
         IF r_compra.usuario_id IS NOT NULL THEN

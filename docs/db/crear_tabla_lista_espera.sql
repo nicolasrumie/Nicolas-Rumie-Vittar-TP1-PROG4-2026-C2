@@ -87,3 +87,90 @@ BEGIN
   END LOOP;
 END $$;
 */
+
+
+-- ============================================================================
+-- 5. PROCEDIMIENTO SERVIDOR ATÓMICO: rotar_lista_espera_servidor (R3.3)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.rotar_lista_espera_servidor(
+    p_funcion_id UUID DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    r_vencido RECORD;
+    r_siguiente RECORD;
+    v_total_rotados INT := 0;
+    v_pelicula_titulo TEXT;
+    v_sala_nombre TEXT;
+BEGIN
+    FOR r_vencido IN
+        SELECT le.id, le.funcion_id, le.usuario_id, le.posicion
+        FROM public.lista_espera_funciones le
+        WHERE le.estado = 'notificado'
+          AND le.expira_en <= timezone('utc', now())
+          AND (p_funcion_id IS NULL OR le.funcion_id = p_funcion_id)
+        FOR UPDATE OF le
+    LOOP
+        UPDATE public.lista_espera_funciones
+        SET estado = 'expirado'
+        WHERE id = r_vencido.id;
+
+        SELECT le.id, le.usuario_id, le.posicion
+        INTO r_siguiente
+        FROM public.lista_espera_funciones le
+        WHERE le.funcion_id = r_vencido.funcion_id
+          AND le.estado = 'en_espera'
+        ORDER BY le.posicion ASC
+        LIMIT 1
+        FOR UPDATE OF le;
+
+        IF FOUND THEN
+            UPDATE public.lista_espera_funciones
+            SET estado = 'notificado',
+                notificado_en = timezone('utc', now()),
+                expira_en = timezone('utc', now()) + interval '15 minutes'
+            WHERE id = r_siguiente.id;
+
+            SELECT p.titulo, s.nombre
+            INTO v_pelicula_titulo, v_sala_nombre
+            FROM public.funciones f
+            JOIN public.peliculas p ON p.id = f.pelicula_id
+            JOIN public.salas s ON s.id = f.sala_id
+            WHERE f.id = r_vencido.funcion_id;
+
+            INSERT INTO public.notificaciones_usuario (
+                usuario_id, 
+                titulo, 
+                mensaje, 
+                tipo, 
+                enlace,
+                datos_adicionales
+            )
+            VALUES (
+                r_siguiente.usuario_id,
+                '¡Lugar Disponible en Función!',
+                'Se liberó una entrada en lista de espera para "' || COALESCE(v_pelicula_titulo, 'Película') || 
+                '". Tenés 15 minutos exclusivos para ingresar y confirmar tu butaca.',
+                'espera_turno',
+                '/comprar/' || r_vencido.funcion_id,
+                jsonb_build_object(
+                    'funcion_id', r_vencido.funcion_id,
+                    'pelicula_titulo', v_pelicula_titulo,
+                    'sala_nombre', v_sala_nombre,
+                    'expira_en', timezone('utc', now()) + interval '15 minutes'
+                )
+            );
+
+            v_total_rotados := v_total_rotados + 1;
+        END IF;
+    END LOOP;
+
+    RETURN jsonb_build_object(
+        'resultado', 'exito',
+        'turnos_rotados', v_total_rotados
+    );
+END;
+$$;

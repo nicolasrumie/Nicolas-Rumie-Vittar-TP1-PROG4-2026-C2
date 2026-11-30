@@ -16,6 +16,7 @@
  */
 
 import { Injectable, inject, signal, computed, effect } from '@angular/core';
+import { RealtimeChannel } from '@supabase/supabase-js';
 import { SupabaseService } from './supabase.service';
 import { AuthService } from './auth.service';
 import {
@@ -37,6 +38,7 @@ export class NotificacionService {
   readonly cargando = signal<boolean>(false);
   readonly panelAbierto = signal<boolean>(false);
   readonly permisoPush = signal<NotificationPermission | 'unsupported'>('default');
+  private canalRealtimeNotificaciones: RealtimeChannel | null = null;
 
   readonly noLeidas = computed(() => {
     return this.notificaciones().filter((n) => !n.leida).length;
@@ -50,10 +52,53 @@ export class NotificacionService {
       const user = this.authService.usuario();
       if (user) {
         this.cargarNotificaciones(user.id);
+        this.iniciarSuscripcionRealtime(user.id);
       } else {
+        this.limpiarSuscripcionRealtime();
         this.notificaciones.set([]);
       }
     });
+  }
+
+  private iniciarSuscripcionRealtime(usuarioId: string): void {
+    this.limpiarSuscripcionRealtime();
+
+    try {
+      this.canalRealtimeNotificaciones = this.supabaseService.clientInstance
+        .channel(`canal-notificaciones-user-${usuarioId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'notificaciones_usuario',
+            filter: `usuario_id=eq.${usuarioId}`,
+          },
+          (payload: any) => {
+            if (payload && payload.new) {
+              const nueva = this.mapearDesdeSupabase(payload.new);
+              this.notificaciones.update((prev) => {
+                if (prev.some((n) => n.id === nueva.id)) return prev;
+                return [nueva, ...prev];
+              });
+              // Emitir push nativo únicamente en el dispositivo del usuario destinatario (R3.2)
+              this.emitirPushNativo(nueva.titulo, nueva.mensaje, nueva.enlace);
+            }
+          }
+        )
+        .subscribe();
+    } catch (e) {
+      console.warn('NotificacionService: No se pudo conectar a Realtime:', e);
+    }
+  }
+
+  private limpiarSuscripcionRealtime(): void {
+    if (this.canalRealtimeNotificaciones) {
+      try {
+        this.supabaseService.clientInstance.removeChannel(this.canalRealtimeNotificaciones);
+      } catch {}
+      this.canalRealtimeNotificaciones = null;
+    }
   }
 
   private detectarSoportePush(): void {
@@ -91,11 +136,30 @@ export class NotificacionService {
     }
   }
 
-  private emitirPushNativo(titulo: string, cuerpo: string, enlace?: string | null): void {
+  private async emitirPushNativo(titulo: string, cuerpo: string, enlace?: string | null): Promise<void> {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
 
     try {
+      // 1. Intentar mostrar la notificación a través del Service Worker si está registrado (PWA nativo)
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.ready;
+          if (reg && reg.showNotification) {
+            await reg.showNotification(titulo, {
+              body: cuerpo,
+              icon: 'assets/logo_luminal_128x128.png',
+              badge: 'assets/logo_luminal_128x128.png',
+              data: { url: enlace || '/' },
+            });
+            return;
+          }
+        } catch {
+          // Fallback a Notification API estándar
+        }
+      }
+
+      // 2. Fallback estándar con Notification API
       const notif = new Notification(titulo, {
         body: cuerpo,
         icon: 'assets/logo_luminal_128x128.png',
@@ -213,14 +277,13 @@ export class NotificacionService {
     locales.unshift(nueva);
     this.guardarEnStorageLocal(locales);
 
-    // 3. Actualizar estado reactivo si corresponde al usuario activo
+    // 3. Actualizar estado reactivo y emitir push ÚNICAMENTE si corresponde al usuario actualmente logueado en este dispositivo (R3.2)
     const actual = this.authService.usuario();
     if (actual && actual.id === dto.usuarioId) {
       this.notificaciones.update((prev) => [nueva, ...prev]);
+      // Emitir push del navegador únicamente en el dispositivo del usuario destinatario
+      this.emitirPushNativo(nueva.titulo, nueva.mensaje, nueva.enlace);
     }
-
-    // 4. Emitir push del navegador si está autorizado (RNF-09)
-    this.emitirPushNativo(nueva.titulo, nueva.mensaje, nueva.enlace);
 
     return nueva;
   }

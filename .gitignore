@@ -50,5 +50,5 @@ src/environments/environment.ts
 src/environments/environment.development.ts
 
 # Documentation
-/docs/
-/docs/db
+/docs/*.pdf
+/docs/*.docx
